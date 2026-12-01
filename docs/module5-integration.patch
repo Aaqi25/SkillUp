@@ -1,0 +1,164 @@
+diff --git a/server/common/middleware/auth.ts b/server/common/middleware/auth.ts
+--- a/server/common/middleware/auth.ts
++++ b/server/common/middleware/auth.ts
+@@ -58,6 +58,11 @@ export function requireRole(allowedRoles: Array<'student' | 'admin' | 'advisor'>
+ }
+ 
+ /**
++ * Alias for authenticate for standardized route ergonomics
++ */
++export const requireAuth = authenticate;
++
++/**
+  * Optional authentication: populates req.user if a valid token exists, but does not reject if absent.
+  */
+ export function optionalAuthenticate(req: AuthenticatedRequest, _res: Response, next: NextFunction) {
+diff --git a/server/common/types.ts b/server/common/types.ts
+--- a/server/common/types.ts
++++ b/server/common/types.ts
+@@ -176,11 +176,17 @@ export interface CareerMatchResult {
+ export interface SkillGapItem {
+   skillId: string;
+   skillName: string;
+-  currentScore: number;
+-  requiredScore: number;
++  currentScore?: number;
++  requiredScore?: number;
+   gap: number; // max(0, requiredScore - currentScore)
+   priority: 'critical' | 'high' | 'medium' | 'low' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'MET';
+-  estimatedWeeksToBridge: number;
++  estimatedWeeksToBridge?: number;
++  category?: string;
++  currentLevel?: number;
++  requiredLevel?: number;
++  careerWeight?: number;
++  isUnassessed?: boolean;
++  gapPercentage?: number;
++  status?: 'MET' | 'GAP';
+ }
+ 
+ export interface SkillGapAnalysis {
+diff --git a/server/db/client.ts b/server/db/client.ts
+--- a/server/db/client.ts
++++ b/server/db/client.ts
+@@ -326,7 +326,10 @@ export class InMemoryDatabase {
+   }
+ 
+   saveStudentSkillProfile(profile: StudentSkillProfile): void {
+-    this.state.studentSkillProfiles.set(profile.userId, profile);
++    const id = profile.userId || (profile as any).studentId;
++    if (id) {
++      this.state.studentSkillProfiles.set(id, profile);
++    }
+   }
+ 
+   getStudentSkillHistory(userId: string, skillId: string): SkillHistoryEntry[] {
+diff --git a/src/types/index.ts b/src/types/index.ts
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -131,6 +131,73 @@ export interface RankedCareerRecommendation {
+   skillContributions: Array<{
+     skillId: string;
+     skillName: string;
+     userScore: number;
+     targetScore: number;
+     weight: number;
+     contribution: number;
+   }>;
+ }
++
++export type SkillGapPriority = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'MET';
++export type SkillGapStatus = 'MET' | 'GAP';
++
++export interface SkillGap {
++  skillId: string;
++  skillName: string;
++  category: string;
++  currentLevel: number;
++  requiredLevel: number;
++  gap: number;
++  gapPercentage: number;
++  status: SkillGapStatus;
++  priority: SkillGapPriority;
++  careerWeight: number;
++  isUnassessed: boolean;
++  prerequisites?: string[];
++  dependencies?: string[];
++  currentScore?: number;
++  requiredScore?: number;
++  estimatedWeeksToBridge?: number;
++}
++
++export interface SkillGapReport {
++  studentId: string;
++  userId?: string;
++  careerId: string;
++  careerName: string;
++  careerTitle?: string;
++  careerCategory?: string;
++  overallGapScore: number;
++  overallReadiness: number;
++  totalRequiredSkills: number;
++  skillsMet: number;
++  skillsWithGaps: number;
++  criticalGaps: number;
++  highPriorityGaps: number;
++  mediumPriorityGaps: number;
++  lowPriorityGaps: number;
++  unassessedSkills: number;
++  generatedAt: string;
++  orderedSkillGaps: SkillGap[];
++  gaps?: SkillGap[];
++  strengths?: string[];
++  hasCompletedAssessment?: boolean;
++  aiExplanation?: string;
++}
++
++export interface SkillGapReportSummary {
++  studentId: string;
++  careerId: string;
++  careerName: string;
++  overallGapScore: number;
++  overallReadiness: number;
++  totalRequiredSkills: number;
++  skillsMet: number;
++  skillsWithGaps: number;
++  criticalGaps: number;
++  highPriorityGaps: number;
++  mediumPriorityGaps: number;
++  lowPriorityGaps: number;
++  unassessedSkills: number;
++  topSkillGaps: SkillGap[];
++  generatedAt: string;
++}
+diff --git a/src/services/api.ts b/src/services/api.ts
+--- a/src/services/api.ts
++++ b/src/services/api.ts
+@@ -204,6 +204,12 @@ export const api = {
+     }),
+ 
++  // Module 5: Deterministic Skill Gap Analysis Engine
++  getSkillGapReport: (careerId?: string): Promise<SkillGapReport> =>
++    fetchJson<SkillGapReport>(`/api/skill-gap${careerId ? `/${careerId}` : ''}`),
++  getSkillGapSummary: (careerId: string): Promise<SkillGapReportSummary> =>
++    fetchJson<SkillGapReportSummary>(`/api/skill-gap/${careerId}/summary`),
++
+   // Preserved for subsequent modules
+   getMySkills: () => fetchJson<UserSkillRating[]>('/api/skills/my-profile'),
+diff --git a/tests/runTests.ts b/tests/runTests.ts
+--- a/tests/runTests.ts
++++ b/tests/runTests.ts
+@@ -11,6 +11,7 @@ import { runAssessmentModuleTests } from './assessmentModule.test.js';
+ import { runSkillAnalysisModuleTests } from './skillAnalysisModule.test.js';
+ import { runCareerModuleTests } from './careerModule.test.js';
++import { runSkillGapModuleTests } from './skillGapModule.test.js';
+ 
+ async function main() {
+@@ -26,6 +27,7 @@ async function main() {
+     await runAssessmentModuleTests();
+     await runSkillAnalysisModuleTests();
+     await runCareerModuleTests();
++    await runSkillGapModuleTests();
+     runScoringTests();
+     runMatchingTests();
+     runGapTests();

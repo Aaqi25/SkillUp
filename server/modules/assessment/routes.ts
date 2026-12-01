@@ -188,6 +188,7 @@ assessmentRouter.post('/submit', async (req: AuthenticatedRequest, res: Response
       });
     }
 
+    await db.flush();
     return sendSuccess(res, result, 'assessment');
   } catch (error) {
     return sendError(res, 'Failed to score assessment', 500, 'SCORING_FAILED', error, 'assessment');

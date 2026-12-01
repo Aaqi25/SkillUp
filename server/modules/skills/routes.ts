@@ -26,7 +26,7 @@ skillsRouter.get('/profile', authenticate, (req: AuthenticatedRequest, res: Resp
     const profile = SkillAnalysisEngine.getStudentSkillProfile(userId);
     return sendSuccess(res, profile, 'skills');
   } catch (error) {
-    return sendError(res, 'Failed to retrieve student skill profile', 500, 'PROFILE_RETRIEVAL_FAILED', error, 'skills');
+    return sendError(res, 'Failed to retrieve student skill profile', 500, 'PROFILE_RETRIEVAL_FAILED', null, 'skills');
   }
 });
 
@@ -40,7 +40,6 @@ skillsRouter.get('/profile/:studentId', authenticate, (req: AuthenticatedRequest
     const targetStudentId = req.params.studentId;
     const requestingUser = req.user!;
 
-    // Security Rule: A student must not be able to access another student's private profile
     if (requestingUser.id !== targetStudentId && requestingUser.role !== 'admin') {
       return sendError(res, 'You are not authorized to view this student skill profile', 403, 'FORBIDDEN', null, 'skills');
     }
@@ -53,16 +52,16 @@ skillsRouter.get('/profile/:studentId', authenticate, (req: AuthenticatedRequest
     const profile = SkillAnalysisEngine.getStudentSkillProfile(targetStudentId);
     return sendSuccess(res, profile, 'skills');
   } catch (error) {
-    return sendError(res, 'Failed to retrieve student skill profile', 500, 'PROFILE_RETRIEVAL_FAILED', error, 'skills');
+    return sendError(res, 'Failed to retrieve student skill profile', 500, 'PROFILE_RETRIEVAL_FAILED', null, 'skills');
   }
 });
 
 /**
  * GET /api/skills/my-profile
- * Legacy endpoint returning raw UserSkillScore array for backward compatibility.
+ * Legacy endpoint returning raw UserSkillScore array for the authenticated student.
  */
-skillsRouter.get('/my-profile', (req: AuthenticatedRequest, res: Response) => {
-  const userId = req.user?.id || 'usr_student_demo_01';
+skillsRouter.get('/my-profile', authenticate, (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.id;
   const userSkills = db.getUserSkills(userId);
   return sendSuccess(res, userSkills, 'skills');
 });
@@ -100,6 +99,6 @@ skillsRouter.get('/:skillId/history', authenticate, (req: AuthenticatedRequest, 
     const history = SkillAnalysisEngine.getSkillHistory(userId, skillId);
     return sendSuccess(res, history, 'skills');
   } catch (error) {
-    return sendError(res, 'Failed to retrieve skill history', 500, 'HISTORY_RETRIEVAL_FAILED', error, 'skills');
+    return sendError(res, 'Failed to retrieve skill history', 500, 'HISTORY_RETRIEVAL_FAILED', null, 'skills');
   }
 });

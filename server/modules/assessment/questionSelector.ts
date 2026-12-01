@@ -8,6 +8,7 @@
 
 import { AssessmentQuestion } from '../../common/types.js';
 import { db } from '../../db/client.js';
+import { AiQuestionGenerator } from '../ai/questionGenerator.js';
 
 export interface QuestionSelectionOptions {
   targetSkillIds: string[];
@@ -27,7 +28,9 @@ export class QuestionSelector {
     const total = options.totalQuestions || 6;
     const isReassessment = !!options.isReassessment;
 
-    const availableCurated = db.getQuestionsForSkills(options.targetSkillIds);
+    const availableCurated = db
+      .getQuestionsForSkills(options.targetSkillIds)
+      .filter(q => q.source === 'curated' || !q.source);
 
     if (!isReassessment) {
       // 100% Curated Questions for Initial Assessment
@@ -45,30 +48,12 @@ export class QuestionSelector {
 
     const curatedSelected = availableCurated.slice(0, targetCuratedCount);
 
-    // AI-generated questions are tagged with source: 'ai_generated'
-    // Stored with full options, explanation, and difficulty
-    const aiQuestions: AssessmentQuestion[] = [];
-
-    // Select skills needing reassessment for dynamic generation
-    for (let i = 0; i < targetAiCount; i++) {
-      const skillId = options.targetSkillIds[i % options.targetSkillIds.length] || 'skl_ts_react';
-      aiQuestions.push({
-        id: `q_ai_gen_${Date.now()}_${i}`,
-        skillId,
-        difficulty: 'medium',
-        questionText: `[Adaptive Reassessment] For ${skillId === 'skl_ts_react' ? 'React rendering optimization' : 'Node.js event loop latency'}, what is the most effective deterministic approach to prevent blocking?`,
-        options: [
-          'Offload CPU-intensive operations to worker threads or background tasks',
-          'Increase synchronous while-loop iterations in the main event thread',
-          'Disable garbage collection cycles permanently',
-          'Use synchronous file system read calls inside HTTP route handlers',
-        ],
-        correctOptionIndex: 0,
-        explanation: 'Offloading intensive tasks prevents blocking the single-threaded event loop, preserving high concurrency and deterministic low latency.',
-        source: 'ai_generated',
-        weight: 1.1,
-      });
-    }
+    // AI-generated questions are generated using AiQuestionGenerator (~30% quota)
+    const aiQuestions = await AiQuestionGenerator.generateQuestionsForSkills(
+      options.targetSkillIds,
+      targetAiCount,
+      'medium'
+    );
 
     const combined = [...curatedSelected, ...aiQuestions];
 

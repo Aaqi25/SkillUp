@@ -55,10 +55,10 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
 
   return (
     <div className="min-h-[calc(100vh-65px)] flex items-center justify-center px-4 py-12 bg-slate-50">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+      <div className="w-full max-w-md bg-white rounded-lg border border-slate-200 shadow-xs p-6 sm:p-8 space-y-6">
         <div className="text-center space-y-1">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 text-blue-600 mx-auto flex items-center justify-center shadow-xs">
-            <GraduationCap size={24} />
+          <div className="w-10 h-10 rounded-md bg-slate-100 text-slate-800 mx-auto flex items-center justify-center">
+            <GraduationCap size={20} />
           </div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Create Student Account</h2>
           <p className="text-xs text-slate-500">
@@ -69,7 +69,7 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
         {error && (
           <div
             id="register-error-alert"
-            className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5"
+            className="p-3.5 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5"
           >
             <AlertCircle size={16} className="text-rose-600 shrink-0 mt-0.5" />
             <span>{error}</span>
@@ -92,7 +92,7 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
                 value={fullName}
                 onChange={e => setFullName(e.target.value)}
                 placeholder="e.g. Maya Chen"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                className="w-full pl-9 pr-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
               />
             </div>
           </div>
@@ -112,7 +112,7 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 placeholder="maya@university.edu"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                className="w-full pl-9 pr-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
               />
             </div>
           </div>
@@ -133,7 +133,7 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                className="w-full pl-9 pr-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
               />
             </div>
           </div>
@@ -149,7 +149,7 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
                 value={degreeCourse}
                 onChange={e => setDegreeCourse(e.target.value)}
                 placeholder="Computer Science"
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
 
@@ -161,7 +161,7 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
                 id="reg-year"
                 value={academicYear}
                 onChange={e => setAcademicYear(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
+                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
               >
                 <option value="Year 1">Year 1 (Freshman)</option>
                 <option value="Year 2">Year 2 (Sophomore)</option>
@@ -177,7 +177,7 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
             id="btn-register-submit"
             type="submit"
             disabled={isLoading}
-            className="w-full mt-2 py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2 disabled:opacity-60"
+            className="w-full mt-2 py-2.5 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2 disabled:opacity-60"
           >
             {isLoading ? (
               <span>Creating Account...</span>

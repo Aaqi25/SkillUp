@@ -119,7 +119,7 @@ careersRouter.get('/selected', authenticate, (req: AuthenticatedRequest, res: Re
  * POST /api/careers/select
  * Persists the student's selected career target without deleting assessment or skill data.
  */
-careersRouter.post('/select', authenticate, (req: AuthenticatedRequest, res: Response) => {
+careersRouter.post('/select', authenticate, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user!.id;
     const { careerId } = req.body || {};
@@ -136,6 +136,7 @@ careersRouter.post('/select', authenticate, (req: AuthenticatedRequest, res: Res
 
     // Persist selected career
     const selectedRecord = db.setSelectedCareer(userId, cleanCareerId);
+    await db.flush();
 
     return sendSuccess(
       res,

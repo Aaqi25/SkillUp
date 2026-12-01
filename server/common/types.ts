@@ -20,6 +20,7 @@ export interface User {
   educationLevel?: string;
   degreeCourse?: string;
   academicYear?: string;
+  learningPace?: string;
   careerInterests?: string[];
   learningPreferences?: string[];
   onboardingCompleted: boolean;

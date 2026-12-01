@@ -1,12 +1,19 @@
 import { Router, Request, Response } from 'express';
 import { db } from '../../db/client.js';
 import { sendSuccess, sendError } from '../../common/utils/response.js';
-import { authenticate, AuthenticatedRequest } from '../../common/middleware/auth.js';
+import {
+  authenticate,
+  AuthenticatedRequest,
+  extractSessionToken,
+  SESSION_COOKIE_NAME,
+} from '../../common/middleware/auth.js';
 import {
   hashPassword,
   verifyPassword,
   createSessionToken,
+  verifySessionToken,
   revokeSessionToken,
+  hashToken,
   toSafeUser,
 } from './authService.js';
 import { User } from '../../common/types.js';
@@ -16,14 +23,24 @@ const EMAIL_REGEX = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
 
 export const authRouter = Router();
 
+function setSessionCookie(res: Response, token: string): void {
+  const isProd = process.env.NODE_ENV === 'production';
+  res.cookie(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+}
+
 /**
  * POST /api/auth/register
  * Student registration with email format validation and password length checks.
  */
-authRouter.post('/register', (req: Request, res: Response) => {
+authRouter.post('/register', async (req: Request, res: Response) => {
   const { email, password, fullName, educationLevel, degreeCourse, academicYear } = req.body;
 
-  // Validation
   if (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
     return sendError(res, 'A valid email address is required', 400, 'INVALID_EMAIL', null, 'auth');
   }
@@ -45,7 +62,6 @@ authRouter.post('/register', (req: Request, res: Response) => {
     return sendError(res, 'Full name is required (minimum 2 characters)', 400, 'INVALID_NAME', null, 'auth');
   }
 
-  // Check unique email
   const existingUser = db.getUserByEmail(normalizedEmail);
   if (existingUser) {
     return sendError(
@@ -58,7 +74,6 @@ authRouter.post('/register', (req: Request, res: Response) => {
     );
   }
 
-  // Create new student
   const newUserId = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   const newUser: User = {
     id: newUserId,
@@ -77,9 +92,11 @@ authRouter.post('/register', (req: Request, res: Response) => {
   };
 
   db.createUser(newUser);
+  await db.flush();
 
   const token = createSessionToken(newUser);
   const safeUser = toSafeUser(newUser);
+  setSessionCookie(res, token);
 
   return sendSuccess(
     res,
@@ -116,6 +133,7 @@ authRouter.post('/login', (req: Request, res: Response) => {
 
   const token = createSessionToken(user);
   const safeUser = toSafeUser(user);
+  setSessionCookie(res, token);
 
   return sendSuccess(
     res,
@@ -129,16 +147,18 @@ authRouter.post('/login', (req: Request, res: Response) => {
 
 /**
  * POST /api/auth/logout
- * Terminates active session by revoking the token server-side.
+ * Terminates active session by revoking the token server-side and clearing session cookie.
  */
-authRouter.post('/logout', (req: Request, res: Response) => {
-  const authHeader = req.headers.authorization;
-  if (authHeader) {
-    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    if (token) {
-      revokeSessionToken(token);
-    }
+authRouter.post('/logout', async (req: Request, res: Response) => {
+  const token = extractSessionToken(req);
+  if (token) {
+    revokeSessionToken(token);
+    const payload = verifySessionToken(token);
+    const expiresAt = payload?.exp ?? Date.now() + 7 * 24 * 60 * 60 * 1000;
+    db.revokeTokenHash(hashToken(token), expiresAt);
+    await db.flush();
   }
+  res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
   return sendSuccess(res, { message: 'Logged out successfully' }, 'auth');
 });
 
@@ -162,9 +182,8 @@ authRouter.get('/me', authenticate, (req: AuthenticatedRequest, res: Response) =
 /**
  * PATCH /api/auth/profile
  * Protected route: Student can only update their own profile fields.
- * Supports updating educationLevel, degreeCourse, academicYear, careerInterests, learningPreferences, fullName, onboardingCompleted.
  */
-authRouter.patch('/profile', authenticate, (req: AuthenticatedRequest, res: Response) => {
+authRouter.patch('/profile', authenticate, async (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) {
     return sendError(res, 'Authentication required', 401, 'UNAUTHORIZED', null, 'auth');
   }
@@ -227,6 +246,7 @@ authRouter.patch('/profile', authenticate, (req: AuthenticatedRequest, res: Resp
   if (!updatedUser) {
     return sendError(res, 'Failed to update student profile', 500, 'UPDATE_FAILED', null, 'auth');
   }
+  await db.flush();
 
   return sendSuccess(res, toSafeUser(updatedUser), 'auth');
 });

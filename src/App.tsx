@@ -15,6 +15,12 @@ import { AssessmentFlow } from './components/assessment/AssessmentFlow.js';
 import { SkillAnalysisPage } from './components/skills/SkillAnalysisPage.js';
 import { CareerRecommendationsPage } from './components/careers/CareerRecommendationsPage.js';
 import { SkillGapPage } from './components/skill-gap/SkillGapPage.js';
+import { RoadmapPage } from './components/roadmap/RoadmapPage.js';
+import { LearningResourcesPage } from './components/resources/LearningResourcesPage.js';
+import { ProgressPage } from './components/progress/ProgressPage.js';
+import { ReassessmentPage } from './components/reassessment/ReassessmentPage.js';
+import { AiMentorModal } from './components/ai/AiMentorModal.js';
+import { StudentDashboardPage } from './components/dashboard/StudentDashboardPage.js';
 import {
   GraduationCap,
   LogOut,
@@ -27,14 +33,20 @@ import {
   BarChart3,
   Compass,
   Target,
+  Route,
+  BookOpen,
+  TrendingUp,
+  Zap,
+  LayoutDashboard,
 } from 'lucide-react';
 
-type ScreenState = 'landing' | 'register' | 'login' | 'onboarding' | 'profile' | 'assessment' | 'skills' | 'careers' | 'skill-gap';
+type ScreenState = 'landing' | 'register' | 'login' | 'onboarding' | 'dashboard' | 'profile' | 'assessment' | 'skills' | 'careers' | 'skill-gap' | 'roadmap' | 'resources' | 'progress' | 'reassessment';
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<ScreenState>('landing');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [isLoadingSession, setIsLoadingSession] = useState(true);
+  const [isMentorOpen, setIsMentorOpen] = useState(false);
 
   // Initialize session on mount
   useEffect(() => {
@@ -51,7 +63,7 @@ export default function App() {
         if (!user.onboardingCompleted) {
           setCurrentScreen('onboarding');
         } else {
-          setCurrentScreen('profile');
+          setCurrentScreen('dashboard');
         }
       } catch {
         authStorage.clearToken();
@@ -75,7 +87,7 @@ export default function App() {
     if (!user.onboardingCompleted) {
       setCurrentScreen('onboarding');
     } else {
-      setCurrentScreen('profile');
+      setCurrentScreen('dashboard');
     }
   };
 
@@ -87,7 +99,7 @@ export default function App() {
         password: 'StudentPass123!',
       });
       setCurrentUser(res.user);
-      setCurrentScreen('profile');
+      setCurrentScreen('dashboard');
     } catch (err) {
       console.error('Demo login failed:', err);
       setCurrentScreen('login');
@@ -98,7 +110,7 @@ export default function App() {
 
   const handleOnboardingComplete = (updated: UserProfile) => {
     setCurrentUser(updated);
-    setCurrentScreen('profile');
+    setCurrentScreen('dashboard');
   };
 
   const handleLogout = async () => {
@@ -132,35 +144,38 @@ export default function App() {
           <button
             onClick={() => {
               if (currentUser) {
-                setCurrentScreen('profile');
+                setCurrentScreen('dashboard');
               } else {
                 setCurrentScreen('landing');
               }
             }}
             className="flex items-center gap-3 text-left focus:outline-none"
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-700 to-indigo-600 flex items-center justify-center text-white shadow-sm font-black text-lg">
-              S
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-base font-bold text-slate-900 tracking-tight">
-                  SkillUp AI
-                </span>
-                <span className="text-[10px] font-semibold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded">
-                  Student Platform
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 hidden sm:block">
-                Skill Assessment & Career Roadmap
-              </p>
-            </div>
+            <img
+              src="/skillup-logo.png"
+              alt="SkillUp AI"
+              className="w-14 h-14 object-contain"
+            />
           </button>
 
           {/* Right Navigation / Session Controls */}
           <div className="flex items-center gap-3">
             {currentUser ? (
               <div className="flex items-center gap-2 sm:gap-3">
+                {/* Dashboard Button */}
+                <button
+                  id="btn-nav-dashboard"
+                  onClick={() => setCurrentScreen('dashboard')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    currentScreen === 'dashboard'
+                      ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                      : 'text-slate-600 hover:text-indigo-700 hover:bg-indigo-50/50'
+                  }`}
+                >
+                  <LayoutDashboard size={14} />
+                  <span>Dashboard</span>
+                </button>
+
                 {/* Career Recommendations Button */}
                 <button
                   id="btn-nav-careers"
@@ -187,6 +202,48 @@ export default function App() {
                 >
                   <Target size={14} />
                   <span>Skill Gap</span>
+                </button>
+
+                {/* Learning Roadmap Button */}
+                <button
+                  id="btn-nav-roadmap"
+                  onClick={() => setCurrentScreen('roadmap')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    currentScreen === 'roadmap'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'text-slate-600 hover:text-emerald-700 hover:bg-emerald-50/50'
+                  }`}
+                >
+                  <Route size={14} />
+                  <span>Roadmap</span>
+                </button>
+
+                {/* Learning Resources Button */}
+                <button
+                  id="btn-nav-resources"
+                  onClick={() => setCurrentScreen('resources')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    currentScreen === 'resources'
+                      ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                      : 'text-slate-600 hover:text-purple-700 hover:bg-purple-50/50'
+                  }`}
+                >
+                  <BookOpen size={14} />
+                  <span>Resources</span>
+                </button>
+
+                {/* Progress Tracking Button */}
+                <button
+                  id="btn-nav-progress"
+                  onClick={() => setCurrentScreen('progress')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    currentScreen === 'progress'
+                      ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                      : 'text-slate-600 hover:text-amber-700 hover:bg-amber-50/50'
+                  }`}
+                >
+                  <TrendingUp size={14} />
+                  <span>Progress</span>
                 </button>
 
                 {/* Skill Analysis Button */}
@@ -226,7 +283,7 @@ export default function App() {
                       : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800'
                   }`}
                 >
-                  <div className="w-6 h-6 rounded-full bg-blue-600 text-white text-[11px] flex items-center justify-center font-bold">
+                  <div className="w-6 h-6 rounded-md bg-blue-600 text-white text-[11px] flex items-center justify-center font-bold">
                     {currentUser.fullName ? currentUser.fullName[0] : 'S'}
                   </div>
                   <span className="hidden sm:inline">{currentUser.fullName}</span>
@@ -302,6 +359,20 @@ export default function App() {
           />
         )}
 
+        {currentScreen === 'dashboard' && currentUser && (
+          <StudentDashboardPage
+            user={currentUser}
+            onNavigateToRoadmap={() => setCurrentScreen('roadmap')}
+            onNavigateToResources={() => setCurrentScreen('resources')}
+            onNavigateToAssessment={() => setCurrentScreen('assessment')}
+            onNavigateToReassessment={() => setCurrentScreen('reassessment')}
+            onNavigateToCareers={() => setCurrentScreen('careers')}
+            onNavigateToSkillGap={() => setCurrentScreen('skill-gap')}
+            onNavigateToSkills={() => setCurrentScreen('skills')}
+            onOpenAiMentor={() => setIsMentorOpen(true)}
+          />
+        )}
+
         {currentScreen === 'profile' && currentUser && (
           <StudentProfilePage
             user={currentUser}
@@ -351,18 +422,80 @@ export default function App() {
             onNavigateToSkills={() => setCurrentScreen('skills')}
             onNavigateToCareers={() => setCurrentScreen('careers')}
             onNavigateToProfile={() => setCurrentScreen('profile')}
+            onNavigateToRoadmap={() => setCurrentScreen('roadmap')}
+          />
+        )}
+
+        {currentScreen === 'roadmap' && currentUser && (
+          <RoadmapPage
+            user={currentUser}
+            onNavigateToSkillGap={() => setCurrentScreen('skill-gap')}
+            onNavigateToCareers={() => setCurrentScreen('careers')}
+            onNavigateToAssessment={() => setCurrentScreen('assessment')}
+            onNavigateToSkills={() => setCurrentScreen('skills')}
+            onNavigateToProfile={() => setCurrentScreen('profile')}
+            onNavigateToResources={() => setCurrentScreen('resources')}
+          />
+        )}
+
+        {currentScreen === 'resources' && currentUser && (
+          <LearningResourcesPage
+            user={currentUser}
+            onNavigateToRoadmap={() => setCurrentScreen('roadmap')}
+            onNavigateToSkillGap={() => setCurrentScreen('skill-gap')}
+            onNavigateToCareers={() => setCurrentScreen('careers')}
+          />
+        )}
+
+        {currentScreen === 'progress' && currentUser && (
+          <ProgressPage
+            user={currentUser}
+            onNavigateToRoadmap={() => setCurrentScreen('roadmap')}
+            onNavigateToResources={() => setCurrentScreen('resources')}
+            onNavigateToAssessment={() => setCurrentScreen('assessment')}
+            onNavigateToReassessment={() => setCurrentScreen('reassessment')}
+            onNavigateToCareers={() => setCurrentScreen('careers')}
+          />
+        )}
+
+        {currentScreen === 'reassessment' && currentUser && (
+          <ReassessmentPage
+            user={currentUser}
+            onNavigateToRoadmap={() => setCurrentScreen('roadmap')}
+            onNavigateToProgress={() => setCurrentScreen('progress')}
+            onNavigateToResources={() => setCurrentScreen('resources')}
           />
         )}
       </main>
 
+      {/* Floating AI Career Mentor Button */}
+      {currentUser && (
+        <button
+          id="btn-open-ai-mentor"
+          onClick={() => setIsMentorOpen(true)}
+          className="fixed bottom-6 right-6 z-40 px-3.5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md shadow-sm flex items-center gap-2 font-medium text-xs sm:text-sm transition-colors border border-blue-700"
+        >
+          <Sparkles className="w-4 h-4 text-amber-300" />
+          <span>AI Mentor</span>
+        </button>
+      )}
+
+      {/* Interactive AI Mentor Modal */}
+      {currentUser && (
+        <AiMentorModal
+          user={currentUser}
+          isOpen={isMentorOpen}
+          onClose={() => setIsMentorOpen(false)}
+          onNavigateToRoadmap={() => setCurrentScreen('roadmap')}
+          onNavigateToProgress={() => setCurrentScreen('progress')}
+          onNavigateToResources={() => setCurrentScreen('resources')}
+          onNavigateToReassessment={() => setCurrentScreen('reassessment')}
+        />
+      )}
+
       {/* Platform Footer */}
-      <footer className="bg-white border-t border-slate-200 py-4 px-4 sm:px-6 lg:px-8 text-center text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>SkillUp AI • Module 1–5: Auth, Assessment, Skill Analysis, Career Recommendation & Skill Gap Analysis</span>
-          <span className="text-slate-400">
-            Deterministic Algorithmic Scoring • In-Memory PostgreSQL Store • Verified Question Bank
-          </span>
-        </div>
+      <footer className="bg-white border-t border-slate-200 py-4 px-4 sm:px-6 lg:px-8 text-center text-xs text-slate-400">
+        <span>© 2026 SkillUp AI. All rights reserved.</span>
       </footer>
     </div>
   );

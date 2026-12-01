@@ -1,1 +1,109 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
+
+/* ============================================================
+   SkillUp AI — Milano Red x Lemon Chiffon Theme
+   Primary:    #A90E02  (Milano Red)
+   Background: #FFFBD4  (Lemon Chiffon)
+   Accent:     #000000  (Black)
+   Text-Light: #FFFFFF  (White on dark backgrounds)
+   ============================================================ */
+
+@theme {
+  /* Primary palette: remap blue to Milano Red */
+  --color-blue-50:  #fdf2f2;
+  --color-blue-100: #fce0df;
+  --color-blue-200: #f8b8b5;
+  --color-blue-300: #f28c87;
+  --color-blue-400: #e85d57;
+  --color-blue-500: #c8201a;
+  --color-blue-600: #a90e02;
+  --color-blue-700: #8c0a01;
+  --color-blue-800: #6e0801;
+  --color-blue-900: #4f0601;
+  --color-blue-950: #380400;
+
+  /* Indigo palette: remap to deep red-wine tones */
+  --color-indigo-50:  #fdf2f0;
+  --color-indigo-100: #fce0da;
+  --color-indigo-200: #f8b9af;
+  --color-indigo-300: #f08d80;
+  --color-indigo-400: #d45f50;
+  --color-indigo-500: #b83427;
+  --color-indigo-600: #9b1a0d;
+  --color-indigo-700: #7e1108;
+  --color-indigo-800: #620d06;
+  --color-indigo-900: #440904;
+  --color-indigo-950: #2d0603;
+
+  /* Violet palette: remap to dark burgundy */
+  --color-violet-50:  #fdf0ef;
+  --color-violet-100: #fadcd8;
+  --color-violet-200: #f4b4ac;
+  --color-violet-300: #ea8578;
+  --color-violet-400: #d45b4e;
+  --color-violet-500: #b33628;
+  --color-violet-600: #921a0e;
+  --color-violet-700: #730e08;
+  --color-violet-800: #550a06;
+  --color-violet-900: #3a0704;
+  --color-violet-950: #260504;
+
+  /* Purple palette: remap to dark ruby */
+  --color-purple-50:  #fdf1f0;
+  --color-purple-100: #fbdeda;
+  --color-purple-200: #f6baaf;
+  --color-purple-300: #ee8e7f;
+  --color-purple-400: #de5f50;
+  --color-purple-500: #c23826;
+  --color-purple-600: #a31e0d;
+  --color-purple-700: #831508;
+  --color-purple-800: #640f06;
+  --color-purple-900: #450a04;
+  --color-purple-950: #2e0703;
+
+  /* Slate palette: remap to warm cream / near-black neutrals */
+  --color-slate-50:  #fffbd4;
+  --color-slate-100: #fff8bc;
+  --color-slate-200: #e8e0a8;
+  --color-slate-300: #c8c090;
+  --color-slate-400: #9e9672;
+  --color-slate-500: #706a4e;
+  --color-slate-600: #4a4534;
+  --color-slate-700: #332f24;
+  --color-slate-800: #211e17;
+  --color-slate-900: #100f0b;
+  --color-slate-950: #080705;
+
+  /* White stays white */
+  --color-white: #ffffff;
+}
+
+/* Global base */
+html, body, #root {
+  background-color: #fffbd4;
+  color: #100f0b;
+  font-family: 'Manrope', sans-serif;
+}
+
+/* Scrollbar theming */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #fff8bc;
+}
+::-webkit-scrollbar-thumb {
+  background: #a90e02;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8c0a01;
+}
+
+/* Focus ring brand colour */
+*:focus-visible {
+  outline: 2px solid #a90e02;
+  outline-offset: 2px;
+}

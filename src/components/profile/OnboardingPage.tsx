@@ -103,9 +103,9 @@ export const OnboardingPage: React.FC<OnboardingProps> = ({ user, onComplete }) 
 
   return (
     <div className="min-h-[calc(100vh-65px)] flex items-center justify-center px-4 py-12 bg-slate-50">
-      <div className="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+      <div className="w-full max-w-2xl bg-white rounded-lg border border-slate-200 shadow-xs p-6 sm:p-8 space-y-6">
         <div className="space-y-1 text-center">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
             <Sparkles size={13} className="text-blue-600" />
             <span>Step 2 of Onboarding</span>
           </div>
@@ -120,7 +120,7 @@ export const OnboardingPage: React.FC<OnboardingProps> = ({ user, onComplete }) 
         {error && (
           <div
             id="onboarding-error-alert"
-            className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2"
+            className="p-3 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2"
           >
             <AlertCircle size={15} className="text-rose-600 shrink-0" />
             <span>{error}</span>
@@ -130,7 +130,7 @@ export const OnboardingPage: React.FC<OnboardingProps> = ({ user, onComplete }) 
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Academic Background */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <h3 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
               <GraduationCap size={14} className="text-blue-600" />
               Academic Background
             </h3>
@@ -143,7 +143,7 @@ export const OnboardingPage: React.FC<OnboardingProps> = ({ user, onComplete }) 
                 <select
                   value={educationLevel}
                   onChange={e => setEducationLevel(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                 >
                   <option value="High School">High School</option>
                   <option value="Undergraduate">Undergraduate</option>
@@ -162,7 +162,7 @@ export const OnboardingPage: React.FC<OnboardingProps> = ({ user, onComplete }) 
                   value={degreeCourse}
                   onChange={e => setDegreeCourse(e.target.value)}
                   placeholder="e.g. Computer Science"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
@@ -173,7 +173,7 @@ export const OnboardingPage: React.FC<OnboardingProps> = ({ user, onComplete }) 
                 <select
                   value={academicYear}
                   onChange={e => setAcademicYear(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                 >
                   <option value="Year 1">Year 1</option>
                   <option value="Year 2">Year 2</option>
@@ -189,7 +189,7 @@ export const OnboardingPage: React.FC<OnboardingProps> = ({ user, onComplete }) 
           {/* Career Interests */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <h3 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                 <Compass size={14} className="text-blue-600" />
                 Target Career Interests (Select 1 or more)
               </h3>
@@ -206,7 +206,7 @@ export const OnboardingPage: React.FC<OnboardingProps> = ({ user, onComplete }) 
                     key={interest}
                     type="button"
                     onClick={() => toggleCareerInterest(interest)}
-                    className={`px-3 py-2.5 rounded-lg border text-left text-xs font-medium transition-all flex items-center justify-between ${
+                    className={`px-3 py-2.5 rounded-md border text-left text-xs font-medium transition-all flex items-center justify-between ${
                       selected
                         ? 'border-blue-600 bg-blue-50/70 text-blue-900 shadow-xs'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
@@ -223,8 +223,8 @@ export const OnboardingPage: React.FC<OnboardingProps> = ({ user, onComplete }) 
           {/* Learning Preferences */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                <BookOpen size={14} className="text-blue-600" />
+              <h3 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <BookOpen size={14} className="text-slate-700" />
                 Preferred Learning Styles
               </h3>
               <span className="text-[11px] text-slate-400">
@@ -240,14 +240,14 @@ export const OnboardingPage: React.FC<OnboardingProps> = ({ user, onComplete }) 
                     key={pref}
                     type="button"
                     onClick={() => togglePreference(pref)}
-                    className={`px-3 py-2.5 rounded-lg border text-left text-xs font-medium transition-all flex items-center justify-between ${
+                    className={`px-3 py-2.5 rounded-md border text-left text-xs font-medium transition-all flex items-center justify-between ${
                       selected
-                        ? 'border-indigo-600 bg-indigo-50/70 text-indigo-900 shadow-xs'
+                        ? 'border-slate-600 bg-slate-100 text-slate-900 shadow-xs'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
                     }`}
                   >
                     <span>{pref}</span>
-                    {selected && <CheckCircle2 size={15} className="text-indigo-600 shrink-0" />}
+                    {selected && <CheckCircle2 size={15} className="text-slate-700 shrink-0" />}
                   </button>
                 );
               })}
@@ -258,7 +258,7 @@ export const OnboardingPage: React.FC<OnboardingProps> = ({ user, onComplete }) 
             id="btn-complete-onboarding"
             type="submit"
             disabled={isLoading}
-            className="w-full py-3 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2 disabled:opacity-60"
+            className="w-full py-3 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2 disabled:opacity-60"
           >
             {isLoading ? (
               <span>Saving Profile...</span>

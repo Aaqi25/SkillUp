@@ -21,12 +21,21 @@ export function sendError(
   details?: unknown,
   moduleName = 'core'
 ) {
+  const isProd = process.env.NODE_ENV === 'production';
+  // Prevent internal stack traces or raw DB/Error objects from leaking to clients in production
+  const safeDetails =
+    isProd && (statusCode >= 500 || details instanceof Error)
+      ? undefined
+      : details instanceof Error
+        ? { message: details.message }
+        : details;
+
   const payload: ApiResponse = {
     success: false,
     error: {
       code,
       message,
-      details,
+      details: safeDetails,
     },
     metadata: {
       timestamp: new Date().toISOString(),

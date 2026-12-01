@@ -22,6 +22,28 @@ import {
   SelectedCareerRecord,
   SkillGapReport,
   SkillGapReportSummary,
+  LearningRoadmap,
+  RoadmapSummary,
+  RoadmapItem,
+  RoadmapItemStatus,
+  LearningResource,
+  UserResourceProgress,
+  RoadmapResourcesResponse,
+  SkillResourcesResponse,
+  ResourceProgressStatus,
+  UnifiedProgressSnapshot,
+  ProgressSummaryResponse,
+  SkillProgressSummary,
+  CategoryProgressSummary,
+  ResourceProgressSummary,
+  ReassessmentSkillDelta,
+  ReassessmentTargetSkill,
+  ReassessmentStartResponse,
+  ReassessmentResultResponse,
+  RoadmapCoachingExplanation,
+  SkillGapCoachingSummary,
+  MentorChatResponse,
+  AiServiceHealthStatus,
 } from '../types/index.js';
 
 interface ApiResponse<T> {
@@ -59,6 +81,13 @@ export const authStorage = {
   },
 };
 
+const API_BASE_URL = ((import.meta as any).env?.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+
+function resolveApiUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${API_BASE_URL}${url}`;
+}
+
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
   const token = authStorage.getToken();
   const headers: Record<string, string> = {
@@ -70,14 +99,22 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(url, {
+  const res = await fetch(resolveApiUrl(url), {
     ...options,
+    credentials: 'include',
     headers,
   });
 
-  const body: ApiResponse<T> = await res.json();
-  if (!body.success && body.error) {
-    throw new Error(body.error.message || 'API request failed');
+  const text = await res.text();
+  let body: ApiResponse<T> | null = null;
+  try {
+    body = text ? (JSON.parse(text) as ApiResponse<T>) : null;
+  } catch {
+    throw new Error(res.ok ? 'Invalid server response format' : `Request failed with status ${res.status}`);
+  }
+
+  if (!res.ok || !body || (!body.success && body.error)) {
+    throw new Error(body?.error?.message || `API request failed (${res.status})`);
   }
   return body.data as T;
 }
@@ -208,11 +245,129 @@ export const api = {
   getSkillGapSummary: (careerId: string): Promise<SkillGapReportSummary> =>
     fetchJson<SkillGapReportSummary>(`/api/skill-gap/${careerId}/summary`),
 
+  // Module 6: Deterministic Learning Roadmap Engine
+  getRoadmap: (careerId?: string): Promise<LearningRoadmap> =>
+    fetchJson<LearningRoadmap>(`/api/roadmap${careerId ? `/${careerId}` : ''}`),
+  generateRoadmap: (careerId?: string, preserveProgress = true): Promise<LearningRoadmap> =>
+    fetchJson<LearningRoadmap>('/api/roadmap/generate', {
+      method: 'POST',
+      body: JSON.stringify({ careerId, preserveProgress }),
+    }),
+  getRoadmapSummary: (studentId?: string): Promise<RoadmapSummary> =>
+    fetchJson<RoadmapSummary>(`/api/roadmap/summary${studentId ? `?studentId=${studentId}` : ''}`),
+  updateRoadmapItem: (
+    itemId: string,
+    payload: { completionPercentage?: number; status?: RoadmapItemStatus }
+  ): Promise<{ item: RoadmapItem; roadmap: LearningRoadmap }> =>
+    fetchJson<{ item: RoadmapItem; roadmap: LearningRoadmap }>(`/api/roadmap/items/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  // Module 7: Learning Resources Catalog & Progress Tracking
+  getResources: (filters?: {
+    skillId?: string;
+    type?: string;
+    difficulty?: string;
+    isFree?: boolean;
+    search?: string;
+  }): Promise<LearningResource[]> => {
+    const params = new URLSearchParams();
+    if (filters?.skillId) params.append('skillId', filters.skillId);
+    if (filters?.type) params.append('type', filters.type);
+    if (filters?.difficulty) params.append('difficulty', filters.difficulty);
+    if (filters?.isFree !== undefined) params.append('isFree', String(filters.isFree));
+    if (filters?.search) params.append('search', filters.search);
+    const queryString = params.toString();
+    return fetchJson<LearningResource[]>(`/api/resources${queryString ? `?${queryString}` : ''}`);
+  },
+
+  getRoadmapResources: (careerId?: string): Promise<RoadmapResourcesResponse> =>
+    fetchJson<RoadmapResourcesResponse>(`/api/resources/roadmap${careerId ? `?careerId=${careerId}` : ''}`),
+
+  getSkillResources: (skillId: string): Promise<SkillResourcesResponse> =>
+    fetchJson<SkillResourcesResponse>(`/api/resources/skill/${skillId}`),
+
+  getResource: (resourceId: string): Promise<LearningResource> =>
+    fetchJson<LearningResource>(`/api/resources/${resourceId}`),
+
+  updateResourceProgress: (
+    resourceId: string,
+    payload: { progressPercentage?: number; status?: ResourceProgressStatus }
+  ): Promise<UserResourceProgress> =>
+    fetchJson<UserResourceProgress>(`/api/resources/${resourceId}/progress`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getResourceProgress: (): Promise<UserResourceProgress[]> =>
+    fetchJson<UserResourceProgress[]>('/api/resources/progress'),
+
+  // Module 8: Unified Progress Tracking
+  getProgressSnapshot: (careerId?: string): Promise<UnifiedProgressSnapshot> =>
+    fetchJson<UnifiedProgressSnapshot>(`/api/progress${careerId ? `?careerId=${careerId}` : ''}`),
+
+  getProgressSummary: (careerId?: string): Promise<ProgressSummaryResponse> =>
+    fetchJson<ProgressSummaryResponse>(`/api/progress/summary${careerId ? `?careerId=${careerId}` : ''}`),
+
+  getSkillProgress: (): Promise<{ skills: SkillProgressSummary[]; categories: CategoryProgressSummary[] }> =>
+    fetchJson<{ skills: SkillProgressSummary[]; categories: CategoryProgressSummary[] }>('/api/progress/skills'),
+
+  getResourceProgressSummary: (): Promise<ResourceProgressSummary> =>
+    fetchJson<ResourceProgressSummary>('/api/progress/resources'),
+
+  updateRoadmapProgress: (itemId: string, percentage: number): Promise<{ success: boolean; item: RoadmapItem }> =>
+    fetchJson<{ success: boolean; item: RoadmapItem }>(`/api/progress/roadmap-item/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ completionPercentage: percentage }),
+    }),
+
+  // Module 9: Reassessment Engine
+  getReassessmentTargetSkills: (): Promise<ReassessmentTargetSkill[]> =>
+    fetchJson<ReassessmentTargetSkill[]>('/api/reassessment/target-skills'),
+
+  startReassessment: (skillIds?: string[]): Promise<ReassessmentStartResponse> =>
+    fetchJson<ReassessmentStartResponse>('/api/reassessment/start', {
+      method: 'POST',
+      body: JSON.stringify({ skillIds }),
+    }),
+
+  submitReassessment: (payload: {
+    attemptId?: string;
+    answers: Array<{ questionId: string; selectedOptionIndex: number; timeSpentSeconds?: number }>;
+  }): Promise<ReassessmentResultResponse> =>
+    fetchJson<ReassessmentResultResponse>('/api/reassessment/submit', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getReassessmentHistory: (): Promise<any[]> =>
+    fetchJson<any[]>('/api/reassessment/history'),
+
+  // Module 10: AI Personalization
+  getAiStatus: (): Promise<AiServiceHealthStatus> =>
+    fetchJson<AiServiceHealthStatus>('/api/ai/status'),
+
+  getRoadmapCoaching: (): Promise<RoadmapCoachingExplanation> =>
+    fetchJson<RoadmapCoachingExplanation>('/api/ai/coaching/roadmap'),
+
+  getGapCoachingSummary: (): Promise<SkillGapCoachingSummary> =>
+    fetchJson<SkillGapCoachingSummary>('/api/ai/coaching/gap-summary'),
+
+  askAiMentor: (question: string): Promise<MentorChatResponse> =>
+    fetchJson<MentorChatResponse>('/api/ai/mentor/chat', {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    }),
+
+  // Module 12: Student Dashboard
+  getDashboard: (): Promise<any> =>
+    fetchJson<any>('/api/dashboard'),
+
   // Preserved for subsequent modules
   getMySkills: () => fetchJson<UserSkillRating[]>('/api/skills/my-profile'),
   getSkillGap: (careerId?: string) =>
     fetchJson<SkillGapAnalysis>(`/api/skill-gap${careerId ? `?careerId=${careerId}` : ''}`),
-  getRoadmap: () => fetchJson<RoadmapData>('/api/roadmap'),
   refineRoadmap: () => fetchJson<RoadmapData>('/api/roadmap/refine', { method: 'POST' }),
   getProgress: () => fetchJson<ProgressStatus>('/api/progress'),
 };

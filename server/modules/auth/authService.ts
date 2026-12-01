@@ -10,21 +10,38 @@ import { User, SafeUser } from '../../common/types.js';
 const ITERATIONS = 100000;
 const KEYLEN = 64;
 const DIGEST = 'sha512';
-const TOKEN_SECRET = process.env.AUTH_SECRET || 'skillup_secure_session_secret_key_v1';
+const DEV_FALLBACK_SECRET = 'skillup_dev_only_secret_key_change_in_production_v1';
 
 /**
- * In-memory token revocation set for server-side logout invalidation.
- * Entries are the full token strings that have been explicitly revoked via logout.
- * NOTE: This is cleared on server restart (acceptable limitation for in-memory DB mode).
- * In production with PostgreSQL, this would be persisted to a revoked_tokens table.
+ * Resolves the HMAC signing secret.
+ * In production, fails closed if AUTH_SECRET is missing or shorter than 32 characters.
  */
-const revokedTokens = new Set<string>();
+function getTokenSecret(): string {
+  const secret = process.env.AUTH_SECRET?.trim();
+  if (process.env.NODE_ENV === 'production') {
+    if (!secret || secret.length < 32) {
+      throw new Error('AUTH_SECRET must be set to at least 32 characters in production.');
+    }
+    return secret;
+  }
+  return secret || DEV_FALLBACK_SECRET;
+}
+
+/**
+ * In-memory token hash revocation set for standalone/unit-test logout invalidation.
+ * Production logout also persists the SHA-256 hash to PostgreSQL via db.revokeTokenHash().
+ */
+const revokedTokenHashes = new Set<string>();
+
+export function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
 
 /**
  * Revoke a session token (called on logout). The token will be rejected by verifySessionToken.
  */
 export function revokeSessionToken(token: string): void {
-  revokedTokens.add(token);
+  revokedTokenHashes.add(hashToken(token));
 }
 
 /**
@@ -69,7 +86,7 @@ export function createSessionToken(user: User): string {
   };
 
   const payloadB64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const signature = crypto.createHmac('sha256', TOKEN_SECRET).update(payloadB64).digest('base64url');
+  const signature = crypto.createHmac('sha256', getTokenSecret()).update(payloadB64).digest('base64url');
   return `${payloadB64}.${signature}`;
 }
 
@@ -79,21 +96,28 @@ export function createSessionToken(user: User): string {
 export function verifySessionToken(token: string): SessionPayload | null {
   if (!token || !token.includes('.')) return null;
 
-  // Reject explicitly revoked tokens (e.g., from logout)
-  if (revokedTokens.has(token)) return null;
+  if (revokedTokenHashes.has(hashToken(token))) return null;
 
   const [payloadB64, signature] = token.split('.');
   if (!payloadB64 || !signature) return null;
 
-  const expectedSignature = crypto.createHmac('sha256', TOKEN_SECRET).update(payloadB64).digest('base64url');
+  let expectedSignature: string;
+  try {
+    expectedSignature = crypto.createHmac('sha256', getTokenSecret()).update(payloadB64).digest('base64url');
+  } catch {
+    return null;
+  }
 
   try {
-    const isValid = crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSignature));
+    const sigBuf = Buffer.from(signature);
+    const expBuf = Buffer.from(expectedSignature);
+    if (sigBuf.length !== expBuf.length) return null;
+    const isValid = crypto.timingSafeEqual(sigBuf, expBuf);
     if (!isValid) return null;
 
     const payload: SessionPayload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
     if (Date.now() > payload.exp) {
-      return null; // Expired
+      return null;
     }
     return payload;
   } catch {

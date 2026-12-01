@@ -33,6 +33,7 @@ import {
   Flame,
   Award,
   BookOpen,
+  Route,
 } from 'lucide-react';
 
 interface SkillGapPageProps {
@@ -41,6 +42,7 @@ interface SkillGapPageProps {
   onNavigateToSkills: () => void;
   onNavigateToCareers: () => void;
   onNavigateToProfile: () => void;
+  onNavigateToRoadmap?: () => void;
 }
 
 type FilterTab = 'all' | 'gaps' | 'met' | 'critical' | 'high' | 'medium' | 'low' | 'unassessed';
@@ -51,6 +53,7 @@ export function SkillGapPage({
   onNavigateToSkills,
   onNavigateToCareers,
   onNavigateToProfile,
+  onNavigateToRoadmap,
 }: SkillGapPageProps) {
   const [report, setReport] = useState<SkillGapReport | null>(null);
   const [availableCareers, setAvailableCareers] = useState<CareerRoleItem[]>([]);
@@ -152,7 +155,7 @@ export function SkillGapPage({
   const getStatusBadge = (skill: SkillGap) => {
     if (skill.isUnassessed) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-300">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-300">
           <HelpCircle size={12} />
           UNASSESSED
         </span>
@@ -160,14 +163,14 @@ export function SkillGapPage({
     }
     if (skill.status === 'MET') {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 border border-emerald-300">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-700 border border-emerald-300">
           <CheckCircle2 size={12} />
           MET
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700 border border-rose-300">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-100 text-rose-700 border border-rose-300">
         <AlertCircle size={12} />
         GAP
       </span>
@@ -178,8 +181,8 @@ export function SkillGapPage({
   if (isLoading) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 flex flex-col items-center justify-center min-h-[50vh]">
-        <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 mb-4 animate-pulse">
-          <RefreshCw size={24} className="animate-spin" />
+        <div className="w-10 h-10 rounded-md bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 mb-4">
+          <RefreshCw size={20} className="animate-spin" />
         </div>
         <h2 className="text-lg font-bold text-slate-800 tracking-tight">Analyzing Skill Gaps</h2>
         <p className="text-xs text-slate-500 mt-1 max-w-sm text-center">
@@ -193,9 +196,9 @@ export function SkillGapPage({
   if (errorCode === 'CAREER_NOT_SELECTED') {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center shadow-xs">
-          <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 mx-auto flex items-center justify-center mb-4">
-            <Compass size={28} />
+        <div className="bg-white rounded-lg border border-slate-200 p-8 sm:p-12 text-center shadow-xs">
+          <div className="w-12 h-12 rounded-md bg-amber-50 border border-amber-200 text-amber-600 mx-auto flex items-center justify-center mb-4">
+            <Compass size={24} />
           </div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">
             No Target Career Selected
@@ -208,7 +211,7 @@ export function SkillGapPage({
             <button
               id="btn-goto-careers"
               onClick={onNavigateToCareers}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs transition-colors"
             >
               <Compass size={16} />
               <span>Browse Career Catalog</span>
@@ -216,7 +219,7 @@ export function SkillGapPage({
             </button>
             <button
               onClick={onNavigateToSkills}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition-colors"
             >
               <BarChart3 size={16} />
               <span>Review Skill Profile</span>
@@ -231,9 +234,9 @@ export function SkillGapPage({
   if (errorCode === 'CAREER_NOT_FOUND') {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="bg-white rounded-2xl border border-rose-200 p-8 text-center shadow-xs">
-          <div className="w-12 h-12 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 mx-auto flex items-center justify-center mb-3">
-            <AlertTriangle size={24} />
+        <div className="bg-white rounded-lg border border-rose-200 p-8 text-center shadow-xs">
+          <div className="w-10 h-10 rounded-md bg-rose-50 border border-rose-200 text-rose-600 mx-auto flex items-center justify-center mb-3">
+            <AlertTriangle size={20} />
           </div>
           <h2 className="text-lg font-bold text-slate-900">Career Not Found</h2>
           <p className="text-xs text-slate-600 mt-1 max-w-md mx-auto">
@@ -242,7 +245,7 @@ export function SkillGapPage({
           <div className="mt-6 flex justify-center gap-3">
             <button
               onClick={onNavigateToCareers}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
             >
               <Compass size={14} />
               <span>Select Valid Career</span>
@@ -257,16 +260,16 @@ export function SkillGapPage({
   if (errorMessage && !report) {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center shadow-xs">
-          <div className="w-12 h-12 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 mx-auto flex items-center justify-center mb-3">
-            <AlertTriangle size={24} />
+        <div className="bg-white rounded-lg border border-slate-200 p-8 text-center shadow-xs">
+          <div className="w-10 h-10 rounded-md bg-rose-50 border border-rose-200 text-rose-600 mx-auto flex items-center justify-center mb-3">
+            <AlertTriangle size={20} />
           </div>
           <h2 className="text-lg font-bold text-slate-900">Unable to Load Skill Gaps</h2>
           <p className="text-xs text-slate-600 mt-1 max-w-md mx-auto">{errorMessage}</p>
           <div className="mt-6 flex justify-center gap-3">
             <button
               onClick={() => loadData()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
             >
               <RefreshCw size={14} />
               <span>Retry Analysis</span>
@@ -282,17 +285,9 @@ export function SkillGapPage({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Top Header & Career Selector */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs">
+      <div className="bg-white rounded-lg border border-slate-200 p-6 sm:p-8 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md">
-                Module 5 • Skill Gap Engine
-              </span>
-              <span className="text-[11px] text-slate-400 font-medium">
-                Deterministic Algorithmic Math
-              </span>
-            </div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
               Skill Gap Analysis
             </h1>
@@ -313,7 +308,7 @@ export function SkillGapPage({
                 value={selectedCareerId}
                 onChange={e => handleCareerChange(e.target.value)}
                 disabled={isSwitchingCareer}
-                className="appearance-none bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl px-4 py-2.5 pr-10 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer disabled:opacity-50"
+                className="appearance-none bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-md px-4 py-2 pr-10 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer disabled:opacity-50"
               >
                 {availableCareers.map(c => (
                   <option key={c.id} value={c.id}>
@@ -326,9 +321,20 @@ export function SkillGapPage({
               </div>
             </div>
 
+            {onNavigateToRoadmap && (
+              <button
+                id="btn-nav-to-roadmap"
+                onClick={onNavigateToRoadmap}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-slate-950 hover:bg-slate-800 text-white text-xs font-semibold transition-colors shadow-xs"
+              >
+                <Route size={14} />
+                <span>View Roadmap</span>
+              </button>
+            )}
+
             <button
               onClick={() => loadData(selectedCareerId)}
-              className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 text-xs font-semibold transition-colors"
               title="Refresh gap calculation"
             >
               <RefreshCw size={14} className={isSwitchingCareer ? 'animate-spin text-blue-600' : ''} />
@@ -339,9 +345,9 @@ export function SkillGapPage({
 
         {/* Notice: Unassessed Profile State */}
         {report.unassessedSkills > 0 && (
-          <div className="mt-6 p-4 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="mt-6 p-4 rounded-md bg-amber-50 border border-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-md bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
                 <HelpCircle size={18} />
               </div>
               <div>
@@ -355,7 +361,7 @@ export function SkillGapPage({
             </div>
             <button
               onClick={onNavigateToAssessment}
-              className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition-colors"
+              className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition-colors"
             >
               <FileCheck2 size={14} />
               <span>Take Assessment</span>
@@ -365,8 +371,8 @@ export function SkillGapPage({
 
         {/* Notice: Celebratory All Met State */}
         {report.skillsWithGaps === 0 && report.totalRequiredSkills > 0 && (
-          <div className="mt-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+          <div className="mt-6 p-4 rounded-md bg-emerald-50 border border-emerald-200 flex items-center gap-3">
+            <div className="w-8 h-8 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
               <Award size={18} />
             </div>
             <div>
@@ -384,16 +390,16 @@ export function SkillGapPage({
       {/* Overall Summary Metric Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
         {/* Overall Readiness */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-xs">
+          <span className="text-[11px] font-semibold text-slate-500">
             Career Readiness
           </span>
           <div className="flex items-baseline gap-1 mt-1">
             <span className="text-2xl font-black text-blue-700">{report.overallReadiness}%</span>
           </div>
-          <div className="w-full bg-slate-100 rounded-full h-1.5 mt-2 overflow-hidden">
+          <div className="w-full bg-slate-100 rounded-sm h-1.5 mt-2 overflow-hidden">
             <div
-              className="bg-blue-600 h-full rounded-full transition-all"
+              className="bg-blue-600 h-full rounded-sm transition-all"
               style={{ width: `${Math.min(100, Math.max(0, report.overallReadiness))}%` }}
             />
           </div>
@@ -401,8 +407,8 @@ export function SkillGapPage({
         </div>
 
         {/* Overall Gap Score */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-xs">
+          <span className="text-[11px] font-semibold text-slate-500">
             Overall Gap Score
           </span>
           <div className="flex items-baseline gap-1 mt-1">
@@ -413,8 +419,8 @@ export function SkillGapPage({
         </div>
 
         {/* Skills Met */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
-          <span className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider flex items-center gap-1">
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-xs">
+          <span className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
             <CheckCircle2 size={12} />
             Skills Met
           </span>
@@ -426,8 +432,8 @@ export function SkillGapPage({
         </div>
 
         {/* Critical Gaps */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
-          <span className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider flex items-center gap-1">
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-xs">
+          <span className="text-[11px] font-semibold text-rose-700 flex items-center gap-1">
             <Flame size={12} />
             Critical Gaps
           </span>
@@ -439,8 +445,8 @@ export function SkillGapPage({
         </div>
 
         {/* High Priority Gaps */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
-          <span className="text-[11px] font-semibold text-orange-700 uppercase tracking-wider">
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-xs">
+          <span className="text-[11px] font-semibold text-orange-700">
             High Priority
           </span>
           <div className="flex items-baseline gap-1 mt-1">
@@ -451,8 +457,8 @@ export function SkillGapPage({
         </div>
 
         {/* Medium & Low Gaps */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
-          <span className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-xs">
+          <span className="text-[11px] font-semibold text-amber-700">
             Med / Low Gaps
           </span>
           <div className="flex items-baseline gap-1 mt-1">
@@ -466,7 +472,7 @@ export function SkillGapPage({
       </div>
 
       {/* Filter Tabs & Ordered Skill List */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-xs">
         <div className="p-4 sm:p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h2 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -479,10 +485,10 @@ export function SkillGapPage({
           </div>
 
           {/* Filter Navigation Tabs */}
-          <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+          <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-md">
             <button
               onClick={() => setActiveFilter('all')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+              className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
                 activeFilter === 'all'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -492,7 +498,7 @@ export function SkillGapPage({
             </button>
             <button
               onClick={() => setActiveFilter('gaps')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+              className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
                 activeFilter === 'gaps'
                   ? 'bg-white text-rose-700 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -502,7 +508,7 @@ export function SkillGapPage({
             </button>
             <button
               onClick={() => setActiveFilter('met')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+              className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
                 activeFilter === 'met'
                   ? 'bg-white text-emerald-700 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -512,7 +518,7 @@ export function SkillGapPage({
             </button>
             <button
               onClick={() => setActiveFilter('critical')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+              className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
                 activeFilter === 'critical'
                   ? 'bg-white text-rose-700 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -522,7 +528,7 @@ export function SkillGapPage({
             </button>
             <button
               onClick={() => setActiveFilter('high')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+              className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
                 activeFilter === 'high'
                   ? 'bg-white text-orange-700 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -533,7 +539,7 @@ export function SkillGapPage({
             {report.unassessedSkills > 0 && (
               <button
                 onClick={() => setActiveFilter('unassessed')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
                   activeFilter === 'unassessed'
                     ? 'bg-white text-slate-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -610,7 +616,7 @@ export function SkillGapPage({
                   </div>
 
                   {/* Visual Stacked Progress Bar */}
-                  <div className="relative w-full bg-slate-100 rounded-full h-3 overflow-hidden border border-slate-200">
+                  <div className="relative w-full bg-slate-100 rounded-sm h-3 overflow-hidden border border-slate-200">
                     {/* Required Level Marker */}
                     <div
                       className="absolute top-0 bottom-0 bg-slate-300 opacity-60"
@@ -618,7 +624,7 @@ export function SkillGapPage({
                     />
                     {/* Current Level Fill */}
                     <div
-                      className={`h-full rounded-full transition-all relative z-10 ${
+                      className={`h-full rounded-sm transition-all relative z-10 ${
                         skill.status === 'MET'
                           ? 'bg-emerald-500'
                           : skill.priority === 'CRITICAL'
@@ -652,7 +658,7 @@ export function SkillGapPage({
                   {skill.status === 'GAP' && (
                     <button
                       onClick={onNavigateToSkills}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
                       title="Inspect skill syllabus"
                     >
                       <BookOpen size={12} />
@@ -667,7 +673,7 @@ export function SkillGapPage({
       </div>
 
       {/* Cross-Module Navigation Footer Banner */}
-      <div className="bg-slate-100 rounded-2xl p-6 flex flex-col sm:flex-row items-center justify-between gap-4 border border-slate-200">
+      <div className="bg-slate-100 rounded-lg p-6 flex flex-col sm:flex-row items-center justify-between gap-4 border border-slate-200">
         <div>
           <h3 className="text-sm font-bold text-slate-900">Next Steps in Your Career Roadmap</h3>
           <p className="text-xs text-slate-600 mt-0.5">
@@ -678,14 +684,14 @@ export function SkillGapPage({
         <div className="flex items-center gap-2">
           <button
             onClick={onNavigateToAssessment}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors"
           >
             <FileCheck2 size={14} />
             <span>Take Assessment</span>
           </button>
           <button
             onClick={onNavigateToCareers}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold transition-colors"
           >
             <Compass size={14} />
             <span>Career Catalog</span>

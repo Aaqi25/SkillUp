@@ -45,10 +45,10 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
 
   return (
     <div className="min-h-[calc(100vh-65px)] flex items-center justify-center px-4 py-12 bg-slate-50">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+      <div className="w-full max-w-md bg-white rounded-lg border border-slate-200 shadow-xs p-6 sm:p-8 space-y-6">
         <div className="text-center space-y-1">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 text-blue-600 mx-auto flex items-center justify-center shadow-xs">
-            <LogIn size={22} />
+          <div className="w-10 h-10 rounded-md bg-slate-100 text-slate-800 mx-auto flex items-center justify-center">
+            <LogIn size={20} />
           </div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Student Sign In</h2>
           <p className="text-xs text-slate-500">
@@ -57,15 +57,15 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
         </div>
 
         {/* Demo Account Helper Strip */}
-        <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-lg flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2 text-blue-900">
-            <Sparkles size={14} className="text-blue-600 shrink-0" />
+        <div className="p-3 bg-slate-50 border border-slate-200 rounded-md flex items-center justify-between text-xs">
+          <div className="flex items-center gap-2 text-slate-800">
+            <Sparkles size={14} className="text-slate-500 shrink-0" />
             <span>Try demo student credentials</span>
           </div>
           <button
             type="button"
             onClick={handleFillDemo}
-            className="text-[11px] font-semibold text-blue-700 bg-white hover:bg-blue-100 px-2.5 py-1 rounded border border-blue-300 transition-colors"
+            className="text-[11px] font-semibold text-blue-700 bg-white hover:bg-slate-100 px-2.5 py-1 rounded-md border border-slate-300 transition-colors"
           >
             Auto-fill
           </button>
@@ -74,7 +74,7 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
         {error && (
           <div
             id="login-error-alert"
-            className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5"
+            className="p-3.5 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5"
           >
             <AlertCircle size={16} className="text-rose-600 shrink-0 mt-0.5" />
             <span>{error}</span>
@@ -97,7 +97,7 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 placeholder="student@skillup.ai"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                className="w-full pl-9 pr-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
               />
             </div>
           </div>
@@ -117,7 +117,7 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                className="w-full pl-9 pr-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
               />
             </div>
           </div>
@@ -126,7 +126,7 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
             id="btn-login-submit"
             type="submit"
             disabled={isLoading}
-            className="w-full mt-2 py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2 disabled:opacity-60"
+            className="w-full mt-2 py-2.5 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2 disabled:opacity-60"
           >
             {isLoading ? (
               <span>Signing In...</span>

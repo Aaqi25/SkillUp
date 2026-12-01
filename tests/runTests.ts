@@ -12,6 +12,14 @@ import { runAssessmentModuleTests } from './assessmentModule.test.js';
 import { runSkillAnalysisModuleTests } from './skillAnalysisModule.test.js';
 import { runCareerModuleTests } from './careerModule.test.js';
 import { runSkillGapModuleTests } from './skillGapModule.test.js';
+import { runRoadmapModuleTests } from './roadmapModule.test.js';
+import { runResourceModuleTests } from './resourceModule.test.js';
+import { runProgressModuleTests } from './progressModule.test.js';
+import { runReassessmentModuleTests } from './reassessmentModule.test.js';
+import { runAiPersonalizationModuleTests } from './aiPersonalizationModule.test.js';
+import { runAiQuestionGeneratorModuleTests } from './aiQuestionGeneratorModule.test.js';
+import { runDashboardTests } from './dashboardModule.test.js';
+import { runSecurityHardeningTests } from './securityHardening.test.js';
 
 async function main() {
   console.log('====================================================');
@@ -24,6 +32,14 @@ async function main() {
     await runSkillAnalysisModuleTests();
     await runCareerModuleTests();
     await runSkillGapModuleTests();
+    await runRoadmapModuleTests();
+    await runResourceModuleTests();
+    await runProgressModuleTests();
+    await runReassessmentModuleTests();
+    await runAiPersonalizationModuleTests();
+    await runAiQuestionGeneratorModuleTests();
+    await runDashboardTests();
+    await runSecurityHardeningTests();
     runScoringTests();
     runMatchingTests();
     runGapTests();

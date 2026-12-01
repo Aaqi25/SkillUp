@@ -1,15 +1,22 @@
 import express, { Request, Response, NextFunction } from 'express';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
+import helmet from 'helmet';
 
 // Load environment variables
 dotenv.config();
 
-// Common Middleware
+// Database & Common Middleware
+import { db } from './db/client.js';
 import { errorHandler } from './common/middleware/errorHandler.js';
-import { optionalAuthenticate } from './common/middleware/auth.js';
+import { authenticate, optionalAuthenticate, requireRole } from './common/middleware/auth.js';
+import {
+  verifyEdgeGateway,
+  authRateLimiter,
+  aiRateLimiter,
+  assessmentRateLimiter,
+} from './common/middleware/security.js';
 
 // Modular Monolith Routers
 import { authRouter } from './modules/auth/routes.js';
@@ -20,51 +27,51 @@ import { skillGapRouter } from './modules/skill-gap/routes.js';
 import { roadmapRouter } from './modules/roadmap/routes.js';
 import { resourcesRouter } from './modules/resources/routes.js';
 import { progressRouter } from './modules/progress/routes.js';
+import { reassessmentRouter } from './modules/reassessment/routes.js';
+import { aiRouter } from './modules/ai/routes.js';
+import { dashboardRouter } from './modules/dashboard/routes.js';
+import { adminRouter } from './modules/admin/routes.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
 
-// Simple in-memory rate limiter for auth endpoints (brute-force protection)
-// Maps: IP -> { count, resetAt }
-const authRateLimitStore = new Map<string, { count: number; resetAt: number }>();
-const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-const AUTH_RATE_LIMIT_MAX = 20; // max 20 auth requests per IP per window
-
-function authRateLimiter(req: Request, res: Response, next: NextFunction) {
-  const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || 'unknown';
-  const now = Date.now();
-  const entry = authRateLimitStore.get(ip);
-
-  if (!entry || now > entry.resetAt) {
-    authRateLimitStore.set(ip, { count: 1, resetAt: now + AUTH_RATE_LIMIT_WINDOW_MS });
-    return next();
+function isOriginAllowed(origin: string): boolean {
+  if (!origin) return false;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+    return true;
   }
-
-  entry.count++;
-  if (entry.count > AUTH_RATE_LIMIT_MAX) {
-    res.status(429).json({
-      success: false,
-      error: {
-        code: 'RATE_LIMIT_EXCEEDED',
-        message: 'Too many authentication attempts. Please try again in 15 minutes.',
-      },
-    });
-    return;
+  const appUrl = (process.env.APP_URL || '').trim();
+  if (appUrl && origin === appUrl) {
+    return true;
   }
-  next();
+  const allowedList = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(o => o.trim())
+    .filter(Boolean);
+  return allowedList.includes(origin);
 }
 
-async function startServer() {
+export async function createApp() {
+  await db.init();
+
   const app = express();
 
-  // CORS: Allow same-origin and localhost development origins
+  // Trust Cloudflare Pages Function / Render reverse proxy headers for accurate IP rate limiting & secure cookies
+  app.set('trust proxy', 1);
+
+  // Security headers
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
+
+  // Strict CORS allowlist
   app.use((req: Request, res: Response, next: NextFunction) => {
     const origin = req.headers.origin || '';
-    const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-    const appUrl = process.env.APP_URL || '';
-    if (isLocalhost || (appUrl && origin === appUrl)) {
+    if (isOriginAllowed(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -76,29 +83,33 @@ async function startServer() {
     next();
   });
 
-  // Basic Body Parsers
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
+  // Strict payload size limits to protect memory and CPU
+  app.use(express.json({ limit: '100kb' }));
+  app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
-  // Global Auth Middleware (populates req.user if session token is provided)
+  // Zero Trust Edge-to-Origin verification (blocks direct Render bypass when EDGE_SHARED_SECRET is set)
+  app.use(verifyEdgeGateway);
+
+  // Global Auth Middleware (populates req.user if valid, non-revoked session token is provided)
   app.use(optionalAuthenticate);
 
-  // Health check
-  app.get('/api/health', (_req: Request, res: Response) => {
+  // Public minimal health check (safe for Render health probe; no secrets or internal topology exposed)
+  app.get('/api/health', async (_req: Request, res: Response) => {
+    const dbStatus = await db.ping();
     res.json({
-      status: 'healthy',
+      status: dbStatus.connected ? 'healthy' : 'degraded',
       app: 'SkillUp AI',
+      database: dbStatus.mode,
       timestamp: new Date().toISOString(),
-      architecture: 'Modular Monolith + Dedicated AI Service',
     });
   });
 
-  // Architectural manifest & module catalog endpoint for Antigravity & developer insight
-  app.get('/api/architecture/status', (_req: Request, res: Response) => {
+  // Admin-only architectural manifest & module catalog (Zero Trust protected)
+  app.get('/api/architecture/status', authenticate, requireRole('admin'), (_req: Request, res: Response) => {
     res.json({
       name: 'SkillUp AI',
       pattern: 'Modular Monolith (Express/Node.js) + Dedicated AI Service (Python/FastAPI)',
-      database: 'PostgreSQL (Source of Truth)',
+      database: db.isPostgresActive() ? 'PostgreSQL (Neon)' : 'In-Memory Store',
       rules: [
         { id: 1, text: 'Do not use AI for deterministic calculations.', status: 'enforced' },
         { id: 2, text: 'Assessment scoring must be handled by backend logic.', status: 'enforced' },
@@ -124,31 +135,46 @@ async function startServer() {
         { name: 'roadmap', path: '/api/roadmap', status: 'ready' },
         { name: 'resources', path: '/api/resources', status: 'ready' },
         { name: 'progress', path: '/api/progress', status: 'ready' },
+        { name: 'reassessment', path: '/api/reassessment', status: 'ready' },
+        { name: 'ai', path: '/api/ai', status: 'ready' },
+        { name: 'dashboard', path: '/api/dashboard', status: 'ready' },
+        { name: 'admin', path: '/api/admin', status: 'ready' },
       ],
     });
   });
 
-  // Mount Modular Monolith Domain Routers
+  // Mount Modular Monolith Domain Routers with endpoint-specific rate limiters
   app.use('/api/auth', authRateLimiter, authRouter);
   app.use('/api/skills', skillsRouter);
-  app.use('/api/assessment', assessmentRouter);
+  app.use('/api/assessment', assessmentRateLimiter, assessmentRouter);
   app.use('/api/careers', careersRouter);
   app.use('/api/skill-gap', skillGapRouter);
   app.use('/api/roadmap', roadmapRouter);
   app.use('/api/resources', resourcesRouter);
   app.use('/api/progress', progressRouter);
+  app.use('/api/reassessment', assessmentRateLimiter, reassessmentRouter);
+  app.use('/api/ai', aiRateLimiter, aiRouter);
+  app.use('/api/dashboard', dashboardRouter);
+  app.use('/api/admin', adminRouter);
 
   // Global Error Handler
   app.use(errorHandler);
 
-  // Vite middleware for development
+  return app;
+}
+
+async function startServer() {
+  const app = await createApp();
+
+  // In standalone API-only deployments (e.g., Render backend paired with Cloudflare Pages frontend),
+  // set SERVE_STATIC=false to skip local SPA fallback.
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
+  } else if (process.env.SERVE_STATIC !== 'false') {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req: Request, res: Response) => {
@@ -161,4 +187,10 @@ async function startServer() {
   });
 }
 
-startServer();
+const isEntrypoint = process.argv[1]?.endsWith('server.ts') || process.argv[1]?.endsWith('server.cjs');
+if (isEntrypoint) {
+  startServer().catch(err => {
+    console.error('[SkillUp AI] Fatal startup error:', err);
+    process.exit(1);
+  });
+}

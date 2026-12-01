@@ -139,7 +139,7 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
       {saveSuccess && (
         <div
           id="profile-saved-banner"
-          className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between shadow-xs transition-all"
+          className="p-3.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between shadow-xs transition-all"
         >
           <div className="flex items-center gap-2">
             <CheckCircle2 size={16} className="text-emerald-600" />
@@ -150,20 +150,20 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
       )}
 
       {/* Profile Header Card */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div className="bg-white rounded-lg border border-slate-200 shadow-xs p-6 sm:p-8">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-xl flex items-center justify-center shadow-sm">
+            <div className="w-14 h-14 rounded-md bg-slate-950 text-white border border-slate-800 font-bold text-lg flex items-center justify-center shadow-xs">
               {initials}
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-xl font-bold text-slate-900">{user.fullName}</h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
+                <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
                   {user.role}
                 </span>
                 {user.onboardingCompleted && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                     <CheckCircle2 size={10} /> Verified
                   </span>
                 )}
@@ -182,7 +182,7 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
             <button
               id="btn-edit-profile"
               onClick={handleStartEdit}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold shadow-xs transition-colors"
             >
               <Edit3 size={14} />
               <span>Edit Profile</span>
@@ -190,7 +190,7 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
           ) : (
             <button
               onClick={handleCancelEdit}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-xs font-semibold transition-colors"
             >
               <X size={14} />
               <span>Cancel</span>
@@ -345,8 +345,8 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
         ) : (
           <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* Academic Info */}
-            <div className="space-y-3 p-4 rounded-xl bg-slate-50/70 border border-slate-200/60">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <div className="space-y-3 p-4 rounded-md bg-slate-50 border border-slate-200">
+              <h3 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                 <GraduationCap size={15} className="text-blue-600" />
                 Academic Background
               </h3>
@@ -374,8 +374,8 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
             </div>
 
             {/* Career Interests */}
-            <div className="space-y-3 p-4 rounded-xl bg-slate-50/70 border border-slate-200/60">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <div className="space-y-3 p-4 rounded-md bg-slate-50 border border-slate-200">
+              <h3 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                 <Compass size={15} className="text-blue-600" />
                 Career Interests
               </h3>
@@ -385,7 +385,7 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
                   {user.careerInterests.map((interest, idx) => (
                     <span
                       key={idx}
-                      className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200"
+                      className="px-2.5 py-1 rounded text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200"
                     >
                       {interest}
                     </span>
@@ -397,9 +397,9 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
             </div>
 
             {/* Learning Preferences */}
-            <div className="space-y-3 p-4 rounded-xl bg-slate-50/70 border border-slate-200/60">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                <BookOpen size={15} className="text-indigo-600" />
+            <div className="space-y-3 p-4 rounded-md bg-slate-50 border border-slate-200">
+              <h3 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <BookOpen size={15} className="text-slate-700" />
                 Learning Preferences
               </h3>
 
@@ -408,7 +408,7 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
                   {user.learningPreferences.map((pref, idx) => (
                     <span
                       key={idx}
-                      className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200"
+                      className="px-2.5 py-1 rounded text-[11px] font-medium bg-slate-100 text-slate-800 border border-slate-200"
                     >
                       {pref}
                     </span>
@@ -423,14 +423,10 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
       </div>
 
       {/* Assessment Action Banner (Module 2: Assessment) */}
-      <div className="bg-gradient-to-r from-blue-900 to-indigo-900 rounded-2xl p-6 text-white shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="bg-slate-950 rounded-lg p-6 text-white border border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="space-y-1 text-center sm:text-left">
-          <div className="inline-flex items-center gap-1 text-[11px] font-semibold bg-white/10 text-blue-200 px-2.5 py-0.5 rounded-full">
-            <Sparkles size={12} />
-            <span>Module 2: Diagnostic Assessment</span>
-          </div>
           <h4 className="text-base font-bold">Curated Skill Assessment Available</h4>
-          <p className="text-xs text-blue-100 max-w-xl leading-relaxed">
+          <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
             Evaluate your baseline engineering skills in TypeScript, Node.js, and Databases with verified curated questions and deterministic algorithmic scoring.
           </p>
         </div>
@@ -440,7 +436,7 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
             <button
               id="btn-profile-view-skills"
               onClick={onNavigateToSkills}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/20 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold border border-slate-700 transition-colors"
             >
               <Sparkles size={14} />
               <span>View Skill Analysis</span>
@@ -451,13 +447,13 @@ export const StudentProfilePage: React.FC<ProfileProps> = ({
             <button
               id="btn-profile-start-assessment"
               onClick={onStartAssessment}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white text-xs font-bold shadow-sm transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors"
             >
               <span>Take Assessment</span>
               <ArrowRight size={14} />
             </button>
           ) : (
-            <span className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/10 text-white border border-white/20">
+            <span className="text-xs font-semibold px-3 py-1.5 rounded-md bg-slate-900 text-slate-300 border border-slate-800">
               Profile Active
             </span>
           )}

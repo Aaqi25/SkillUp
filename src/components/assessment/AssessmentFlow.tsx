@@ -144,12 +144,6 @@ export const AssessmentFlow: React.FC<AssessmentFlowProps> = ({
       {/* Top Header Card */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
-              Module 2: Assessment Engine
-            </span>
-            <span className="text-xs text-slate-500 font-medium">Deterministic Scoring</span>
-          </div>
           <h1 className="text-2xl font-bold text-slate-900 mt-1 tracking-tight">
             Curated Skill Assessment
           </h1>

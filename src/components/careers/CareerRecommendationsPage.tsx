@@ -159,10 +159,6 @@ export function CareerRecommendationsPage({
       {/* Top Header & Context */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
-          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold mb-2">
-            <Compass size={13} />
-            <span>Module 4: Career Recommendation</span>
-          </div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Career Recommendations</h1>
           <p className="text-sm text-slate-600 mt-1 max-w-2xl">
             Deterministic career fit calculated directly from your assessed technical competencies using weighted skill matching algorithms.
@@ -213,11 +209,11 @@ export function CareerRecommendationsPage({
 
       {/* Current Selected Career Target Banner */}
       {activeSelectedCareer && (
-        <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-md relative overflow-hidden">
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="p-5 rounded-lg bg-slate-950 text-white border border-slate-800 shadow-xs relative">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold uppercase tracking-wider">
+                <span className="px-2 py-0.5 rounded bg-emerald-950 border border-emerald-800 text-emerald-300 text-[10px] font-semibold uppercase tracking-wider">
                   Active Career Goal
                 </span>
                 {selectedCareerRecord?.selectedAt && (
@@ -226,8 +222,8 @@ export function CareerRecommendationsPage({
                   </span>
                 )}
               </div>
-              <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                <Briefcase size={20} className="text-blue-400" />
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <Briefcase size={18} className="text-slate-400" />
                 {activeSelectedCareer.title || activeSelectedCareer.name}
               </h2>
               <p className="text-xs text-slate-300 max-w-2xl line-clamp-2">
@@ -235,13 +231,13 @@ export function CareerRecommendationsPage({
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="bg-white/10 backdrop-blur-xs px-3.5 py-2 rounded-xl border border-white/10 text-right">
+            <div className="flex items-center gap-2.5">
+              <div className="bg-slate-900 px-3 py-1.5 rounded-md border border-slate-800 text-right">
                 <div className="text-[10px] text-slate-400 font-medium">Category</div>
                 <div className="text-xs font-semibold text-white">{activeSelectedCareer.category || 'Software Engineering'}</div>
               </div>
               {activeSelectedCareer.averageSalary && (
-                <div className="bg-white/10 backdrop-blur-xs px-3.5 py-2 rounded-xl border border-white/10 text-right">
+                <div className="bg-slate-900 px-3 py-1.5 rounded-md border border-slate-800 text-right">
                   <div className="text-[10px] text-slate-400 font-medium">Avg Salary</div>
                   <div className="text-xs font-semibold text-white">{activeSelectedCareer.averageSalary}</div>
                 </div>
@@ -250,7 +246,7 @@ export function CareerRecommendationsPage({
                 <button
                   id="btn-active-career-skill-gap"
                   onClick={onNavigateToSkillGap}
-                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-xs shrink-0"
+                  className="px-3.5 py-2 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5 shadow-xs shrink-0"
                 >
                   <Target size={14} />
                   <span>Analyze Skill Gaps</span>
@@ -264,23 +260,23 @@ export function CareerRecommendationsPage({
       {/* STATE 1: NO-ASSESSMENT STATE */}
       {!hasCompletedAssessment && (
         <div className="space-y-8">
-          <div className="p-8 rounded-2xl border-2 border-dashed border-amber-200 bg-amber-50/50 flex flex-col md:flex-row items-center gap-6">
-            <div className="w-14 h-14 rounded-2xl bg-amber-100 flex items-center justify-center text-amber-700 shrink-0">
-              <AlertCircle size={32} />
+          <div className="p-6 md:p-8 rounded-lg border border-slate-200 bg-white flex flex-col md:flex-row items-center gap-6 shadow-xs">
+            <div className="w-12 h-12 rounded-md bg-slate-100 flex items-center justify-center text-slate-700 shrink-0">
+              <AlertCircle size={28} />
             </div>
             <div className="flex-1 text-center md:text-left space-y-1">
-              <h3 className="text-lg font-bold text-slate-900">
+              <h3 className="text-base font-bold text-slate-900">
                 Complete your assessment to receive career recommendations.
               </h3>
-              <p className="text-sm text-slate-600 max-w-2xl">
+              <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
                 SkillUp AI evaluates career suitability through deterministic, weighted skill-matching. Because you have not completed a skill diagnostic yet, match percentages cannot be calculated. Complete the assessment to unlock your personalized recommendations.
               </p>
             </div>
             <button
               onClick={onNavigateToAssessment}
-              className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs transition-colors shrink-0 inline-flex items-center gap-2"
+              className="px-4 py-2.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors shrink-0 inline-flex items-center gap-2"
             >
-              <Compass size={16} />
+              <Compass size={14} />
               <span>Start Assessment</span>
             </button>
           </div>
@@ -299,11 +295,11 @@ export function CareerRecommendationsPage({
               {catalog.map(career => (
                 <div
                   key={career.id}
-                  className="p-5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs transition-all flex flex-col justify-between space-y-4"
+                  className="p-5 rounded-lg border border-slate-200 bg-white shadow-xs flex flex-col justify-between space-y-4"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                         {career.category || 'Engineering'}
                       </span>
                       {career.averageSalary && (
@@ -320,13 +316,13 @@ export function CareerRecommendationsPage({
                       {career.requiredSkills.slice(0, 4).map(skill => (
                         <span
                           key={skill.skillId}
-                          className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-slate-700 text-[11px]"
+                          className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-slate-700 text-[11px]"
                         >
                           {skill.skillName} ({Math.round(skill.weight * 100)}%)
                         </span>
                       ))}
                       {career.requiredSkills.length > 4 && (
-                        <span className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
+                        <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
                           +{career.requiredSkills.length - 4} more
                         </span>
                       )}
@@ -335,10 +331,10 @@ export function CareerRecommendationsPage({
                     <button
                       onClick={() => handleSelectCareer(career.id, career.title || career.name || '')}
                       disabled={isSelecting === career.id || currentSelectedId === career.id}
-                      className={`w-full mt-3 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+                      className={`w-full mt-3 py-2 rounded-md text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
                         currentSelectedId === career.id
                           ? 'bg-emerald-50 border border-emerald-200 text-emerald-700 cursor-default'
-                          : 'bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-slate-700 hover:text-blue-700'
+                          : 'bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700'
                       }`}
                     >
                       {currentSelectedId === career.id ? (
@@ -371,15 +367,15 @@ export function CareerRecommendationsPage({
         <div className="space-y-8">
           {/* Top Recommendation Spotlight (#1) */}
           {topCareer && (
-            <div className="p-6 md:p-8 rounded-2xl border-2 border-blue-500/30 bg-gradient-to-br from-blue-50/40 via-white to-indigo-50/30 shadow-sm relative overflow-hidden space-y-6">
+            <div className="p-6 md:p-8 rounded-lg border border-slate-200 bg-white shadow-xs space-y-6">
               <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-600 text-white text-xs font-bold uppercase tracking-wider shadow-xs">
-                      <Star size={12} className="fill-amber-300 text-amber-300" />
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-blue-600 text-white text-[11px] font-semibold">
+                      <Star size={12} className="fill-white text-white" />
                       Top Recommended Career
                     </span>
-                    <span className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold ${getCategoryBadgeClass(topCareer.matchCategory)}`}>
+                    <span className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${getCategoryBadgeClass(topCareer.matchCategory)}`}>
                       {topCareer.matchCategory}
                     </span>
                   </div>
@@ -393,16 +389,16 @@ export function CareerRecommendationsPage({
                 </div>
 
                 {/* Match Score Indicator */}
-                <div className="flex items-center gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-xs shrink-0">
+                <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-md border border-slate-200 shrink-0">
                   <div className="text-center">
-                    <div className={`text-4xl font-extrabold tracking-tight ${getScoreColor(topCareer.matchScore)}`}>
+                    <div className={`text-3xl font-bold tracking-tight ${getScoreColor(topCareer.matchScore)}`}>
                       {Math.round(topCareer.matchScore)}%
                     </div>
-                    <div className="text-[11px] text-slate-500 font-semibold uppercase tracking-wider mt-0.5">
+                    <div className="text-[11px] text-slate-500 font-semibold mt-0.5">
                       Match Score
                     </div>
                   </div>
-                  <div className="w-px h-12 bg-slate-200" />
+                  <div className="w-px h-10 bg-slate-200" />
                   <div className="text-xs space-y-1 text-slate-600">
                     <div>Category: <span className="font-semibold text-slate-900">{topCareer.category}</span></div>
                     <div>Assessed: <span className="font-semibold text-slate-900">{topCareer.matchedSkillCount} of {topCareer.requiredSkillCount} skills</span></div>
@@ -414,10 +410,10 @@ export function CareerRecommendationsPage({
               </div>
 
               {/* Skills Analysis for Top Career */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-200/80">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-200">
                 {/* Strong Matches */}
-                <div className="p-4 rounded-xl bg-white/90 border border-emerald-200/80 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-emerald-800 uppercase tracking-wider">
+                <div className="p-4 rounded-md bg-slate-50 border border-slate-200 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
                     <span className="flex items-center gap-1.5">
                       <CheckCircle2 size={15} className="text-emerald-600" />
                       Strong Matches
@@ -430,10 +426,10 @@ export function CareerRecommendationsPage({
                       {topCareer.strongestMatchingSkills.map(skill => (
                         <div
                           key={skill.skillId}
-                          className="flex items-center justify-between px-3 py-2 rounded-lg bg-emerald-50/50 border border-emerald-100 text-xs"
+                          className="flex items-center justify-between px-3 py-2 rounded-md bg-white border border-slate-200 text-xs"
                         >
                           <span className="font-semibold text-slate-800">{skill.skillName}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-[11px]">
                             {skill.score}/100
                           </span>
                         </div>
@@ -445,8 +441,8 @@ export function CareerRecommendationsPage({
                 </div>
 
                 {/* Skills to Improve */}
-                <div className="p-4 rounded-xl bg-white/90 border border-amber-200/80 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-amber-800 uppercase tracking-wider">
+                <div className="p-4 rounded-md bg-slate-50 border border-slate-200 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-amber-800">
                     <span className="flex items-center gap-1.5">
                       <TrendingUp size={15} className="text-amber-600" />
                       Skills to Improve
@@ -459,15 +455,15 @@ export function CareerRecommendationsPage({
                       {topCareer.weakestMatchingSkills.map(skill => (
                         <div
                           key={skill.skillId}
-                          className="flex items-center justify-between px-3 py-2 rounded-lg bg-amber-50/50 border border-amber-100 text-xs"
+                          className="flex items-center justify-between px-3 py-2 rounded-md bg-white border border-slate-200 text-xs"
                         >
                           <span className="font-semibold text-slate-800">{skill.skillName}</span>
                           {skill.isMissing ? (
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium text-[11px]">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-medium text-[11px]">
                               Unassessed (Target: {skill.targetLevel || 75})
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px]">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[11px]">
                               {skill.score}/100 (Target: {skill.targetLevel || 75})
                             </span>
                           )}
@@ -484,7 +480,7 @@ export function CareerRecommendationsPage({
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <button
                   onClick={() => setInspectingCareer(topCareer)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800 underline-offset-4 hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800 hover:underline"
                 >
                   <Layers size={14} />
                   <span>Inspect Complete Skill Weight Breakdown</span>
@@ -493,7 +489,7 @@ export function CareerRecommendationsPage({
                 <button
                   onClick={() => handleSelectCareer(topCareer.careerId, topCareer.careerTitle)}
                   disabled={isSelecting === topCareer.careerId || currentSelectedId === topCareer.careerId}
-                  className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-2 ${
+                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors shadow-xs inline-flex items-center gap-2 ${
                     currentSelectedId === topCareer.careerId
                       ? 'bg-emerald-600 text-white cursor-default'
                       : 'bg-blue-600 hover:bg-blue-700 text-white'
@@ -501,12 +497,12 @@ export function CareerRecommendationsPage({
                 >
                   {currentSelectedId === topCareer.careerId ? (
                     <>
-                      <Check size={16} />
+                      <Check size={14} />
                       <span>Active Selected Career Goal</span>
                     </>
                   ) : isSelecting === topCareer.careerId ? (
                     <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       <span>Saving Selection...</span>
                     </>
                   ) : (
@@ -543,31 +539,31 @@ export function CareerRecommendationsPage({
                   return (
                     <div
                       key={career.careerId}
-                      className={`p-6 rounded-2xl border transition-all flex flex-col justify-between space-y-5 ${
+                      className={`p-6 rounded-lg border transition-colors flex flex-col justify-between space-y-5 ${
                         isCurrent
                           ? 'border-emerald-300 bg-emerald-50/20 shadow-xs'
-                          : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs'
+                          : 'border-slate-200 bg-white shadow-xs'
                       }`}
                     >
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">
-                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-[11px]">
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[11px]">
                                 #{rank}
                               </span>
-                              <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${getCategoryBadgeClass(career.matchCategory)}`}>
+                              <span className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${getCategoryBadgeClass(career.matchCategory)}`}>
                                 {career.matchCategory}
                               </span>
                             </div>
-                            <h4 className="text-lg font-bold text-slate-900">{career.careerTitle}</h4>
+                            <h4 className="text-base font-bold text-slate-900">{career.careerTitle}</h4>
                           </div>
 
                           <div className="text-right shrink-0">
-                            <div className={`text-2xl font-black ${getScoreColor(career.matchScore)}`}>
+                            <div className={`text-2xl font-bold ${getScoreColor(career.matchScore)}`}>
                               {Math.round(career.matchScore)}%
                             </div>
-                            <div className="text-[10px] text-slate-400 font-semibold uppercase">Match</div>
+                            <div className="text-[10px] text-slate-400 font-semibold">Match</div>
                           </div>
                         </div>
 
@@ -617,10 +613,10 @@ export function CareerRecommendationsPage({
                         <button
                           onClick={() => handleSelectCareer(career.careerId, career.careerTitle)}
                           disabled={isSelecting === career.careerId || isCurrent}
-                          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
+                          className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
                             isCurrent
                               ? 'bg-emerald-50 border border-emerald-200 text-emerald-700 cursor-default'
-                              : 'bg-slate-900 hover:bg-slate-800 text-white'
+                              : 'bg-blue-600 hover:bg-blue-700 text-white'
                           }`}
                         >
                           {isCurrent ? (
@@ -653,12 +649,12 @@ export function CareerRecommendationsPage({
       {/* DETAILED SKILL MATRIX MODAL */}
       {inspectingCareer && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-lg max-w-2xl w-full max-h-[85vh] flex flex-col shadow-xl border border-slate-200 overflow-hidden">
             {/* Modal Header */}
             <div className="p-6 border-b border-slate-200 flex items-start justify-between bg-slate-50/50">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getCategoryBadgeClass(inspectingCareer.matchCategory)}`}>
+                  <span className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${getCategoryBadgeClass(inspectingCareer.matchCategory)}`}>
                     {inspectingCareer.matchCategory}
                   </span>
                   <span className="text-xs text-slate-500 font-medium">Match: {Math.round(inspectingCareer.matchScore)}%</span>
@@ -668,7 +664,7 @@ export function CareerRecommendationsPage({
               </div>
               <button
                 onClick={() => setInspectingCareer(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100"
               >
                 <X size={20} />
               </button>
@@ -681,7 +677,7 @@ export function CareerRecommendationsPage({
                 Unassessed skills are tracked explicitly without penalizing assessed competency scores as zero.
               </p>
 
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
+              <div className="border border-slate-200 rounded-md overflow-hidden">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
@@ -698,7 +694,7 @@ export function CareerRecommendationsPage({
                         <td className="p-3 font-medium text-slate-900">
                           {item.skillName}
                           {item.isMissing && (
-                            <span className="ml-1.5 text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-normal">
+                            <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-normal">
                               Unassessed
                             </span>
                           )}
@@ -732,7 +728,7 @@ export function CareerRecommendationsPage({
             <div className="p-4 border-t border-slate-200 bg-slate-50/50 flex items-center justify-between">
               <button
                 onClick={() => setInspectingCareer(null)}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                className="px-4 py-2 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-100"
               >
                 Close
               </button>
@@ -743,7 +739,7 @@ export function CareerRecommendationsPage({
                   setInspectingCareer(null);
                 }}
                 disabled={currentSelectedId === inspectingCareer.careerId}
-                className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
+                className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
                   currentSelectedId === inspectingCareer.careerId
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
                     : 'bg-blue-600 hover:bg-blue-700 text-white'
