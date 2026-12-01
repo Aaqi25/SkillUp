@@ -48,7 +48,8 @@ export class AiQuestionGenerator {
     const skillName = skill ? skill.name : skillId;
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const timeoutMs = Number(process.env.AI_SERVICE_TIMEOUT_MS || 6000);
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       const serviceToken = process.env.AI_SERVICE_TOKEN?.trim();

@@ -20,6 +20,7 @@ import { runAiPersonalizationModuleTests } from './aiPersonalizationModule.test.
 import { runAiQuestionGeneratorModuleTests } from './aiQuestionGeneratorModule.test.js';
 import { runDashboardTests } from './dashboardModule.test.js';
 import { runSecurityHardeningTests } from './securityHardening.test.js';
+import { runPostgresPersistenceTests } from './postgresPersistence.test.js';
 
 async function main() {
   console.log('====================================================');
@@ -40,6 +41,7 @@ async function main() {
     await runAiQuestionGeneratorModuleTests();
     await runDashboardTests();
     await runSecurityHardeningTests();
+    await runPostgresPersistenceTests();
     runScoringTests();
     runMatchingTests();
     runGapTests();

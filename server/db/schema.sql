@@ -2,6 +2,13 @@
 -- Production-ready relational schema with strict integrity constraints, foreign keys, and indexes.
 -- Compatible with Neon Serverless PostgreSQL and standard PostgreSQL 15+.
 
+-- 0. Schema Migrations Tracking
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version VARCHAR(64) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    applied_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 1. Users & Profiles
 CREATE TABLE IF NOT EXISTS users (
     id VARCHAR(64) PRIMARY KEY,
@@ -66,6 +73,7 @@ CREATE TABLE IF NOT EXISTS assessment_attempts (
     is_reassessment BOOLEAN NOT NULL DEFAULT FALSE,
     target_skill_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
     question_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    result_id VARCHAR(64),
     started_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMP WITH TIME ZONE
 );
@@ -127,7 +135,7 @@ CREATE TABLE IF NOT EXISTS selected_careers (
     selected_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 11. Skill Gaps (Deterministic calculations stored for audit & tracking)
+-- 11. Skill Gaps (Persisted deterministic skill-gap snapshots)
 CREATE TABLE IF NOT EXISTS skill_gaps (
     id VARCHAR(64) PRIMARY KEY,
     user_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -142,10 +150,22 @@ CREATE TABLE IF NOT EXISTS skill_gaps (
     CONSTRAINT unique_user_career_gap UNIQUE (user_id, career_id, skill_id)
 );
 
--- 12. Personalized Learning Roadmaps (Module 6)
+CREATE TABLE IF NOT EXISTS user_skill_gaps_cache (
+    user_id VARCHAR(64) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    gaps_payload JSONB NOT NULL DEFAULT '[]'::jsonb,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 12. Personalized Learning Roadmaps (Module 6 + Legacy Roadmap Compatibility)
 CREATE TABLE IF NOT EXISTS learning_roadmaps (
     student_id VARCHAR(64) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     career_id VARCHAR(64) NOT NULL REFERENCES careers(id) ON DELETE CASCADE,
+    roadmap_payload JSONB NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS legacy_roadmaps (
+    user_id VARCHAR(64) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     roadmap_payload JSONB NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -193,12 +213,19 @@ CREATE TABLE IF NOT EXISTS ai_usage_quotas (
     PRIMARY KEY (user_id, usage_date)
 );
 
--- Indexes for performance
+-- Indexes for performance & foreign key cascades
 CREATE INDEX IF NOT EXISTS idx_user_skills_user ON user_skills(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_skills_skill ON user_skills(skill_id);
 CREATE INDEX IF NOT EXISTS idx_questions_skill ON questions(skill_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_user ON assessment_attempts(user_id);
+CREATE INDEX IF NOT EXISTS idx_attempts_status ON assessment_attempts(status);
 CREATE INDEX IF NOT EXISTS idx_results_user ON assessment_results(user_id);
+CREATE INDEX IF NOT EXISTS idx_student_skill_histories_skill ON student_skill_histories(skill_id);
 CREATE INDEX IF NOT EXISTS idx_career_skills_career ON career_required_skills(career_id);
+CREATE INDEX IF NOT EXISTS idx_career_skills_skill ON career_required_skills(skill_id);
+CREATE INDEX IF NOT EXISTS idx_selected_careers_career ON selected_careers(career_id);
 CREATE INDEX IF NOT EXISTS idx_skill_gaps_user_career ON skill_gaps(user_id, career_id);
+CREATE INDEX IF NOT EXISTS idx_learning_roadmaps_career ON learning_roadmaps(career_id);
 CREATE INDEX IF NOT EXISTS idx_resources_skill ON learning_resources(skill_id);
+CREATE INDEX IF NOT EXISTS idx_user_resource_progress_resource ON user_resource_progress(resource_id);
 CREATE INDEX IF NOT EXISTS idx_revoked_tokens_exp ON revoked_tokens(expires_at);

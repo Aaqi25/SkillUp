@@ -44,6 +44,7 @@ assessmentRouter.post('/start', async (req: AuthenticatedRequest, res: Response)
     };
 
     db.createAssessmentAttempt(attempt);
+    await db.flush();
 
     // Sanitize questions: strip out correctOptionIndex and explanations
     const sanitizedQuestions = selection.questions.map(q => ({
@@ -173,22 +174,20 @@ assessmentRouter.post('/submit', async (req: AuthenticatedRequest, res: Response
       answers,
     });
 
-    // Step 1: Record persistent assessment record in PostgreSQL store
-    db.saveAssessmentResult(result);
+    // Persist result, skill profile/history, and attempt completion atomically in one transaction
+    await db.runInTransaction(() => {
+      db.saveAssessmentResult(result);
+      SkillAnalysisEngine.processAssessmentResult(result);
 
-    // Step 2: Skill Analysis Engine processes the result and updates persistent skill profile & history
-    SkillAnalysisEngine.processAssessmentResult(result);
+      if (attempt) {
+        db.updateAssessmentAttempt(attempt.id, {
+          status: 'completed',
+          completedAt: result.completedAt,
+          resultId: result.assessmentId,
+        });
+      }
+    });
 
-    // Step 3: If there is an active assessment attempt, mark it as completed
-    if (attempt) {
-      db.updateAssessmentAttempt(attempt.id, {
-        status: 'completed',
-        completedAt: result.completedAt,
-        resultId: result.assessmentId,
-      });
-    }
-
-    await db.flush();
     return sendSuccess(res, result, 'assessment');
   } catch (error) {
     return sendError(res, 'Failed to score assessment', 500, 'SCORING_FAILED', error, 'assessment');

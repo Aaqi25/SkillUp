@@ -60,6 +60,7 @@ skillGapRouter.get('/', requireAuth, async (req: AuthenticatedRequest, res: Resp
     // Save gaps for persistent tracking
     if (report.orderedSkillGaps && report.orderedSkillGaps.length > 0) {
       db.saveUserGaps(studentId, report.orderedSkillGaps);
+      await db.flush();
     }
 
     return sendSuccess(res, report, 'skill-gap');
@@ -148,6 +149,7 @@ skillGapRouter.get('/:careerId', requireAuth, async (req: AuthenticatedRequest, 
 
     if (report.orderedSkillGaps && report.orderedSkillGaps.length > 0) {
       db.saveUserGaps(requestedStudentId, report.orderedSkillGaps);
+      await db.flush();
     }
 
     return sendSuccess(res, report, 'skill-gap');

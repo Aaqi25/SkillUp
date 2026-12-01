@@ -4,6 +4,7 @@ import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { sendError } from '../utils/response.js';
 import { AuthenticatedRequest } from './auth.js';
 import { db } from '../../db/client.js';
+import { isPostgresConfigured } from '../../db/pool.js';
 
 function constantTimeEquals(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
@@ -145,6 +146,7 @@ export const assessmentRateLimiter = makeLimiter({
 
 /**
  * Persistent per-user daily AI quota enforcement (protects Gemini API quota & prevents abuse).
+ * Uses atomic SQL conditional upsert in PostgreSQL mode and synchronous map checks in memory mode.
  */
 export function enforceAiDailyQuota(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   if (process.env.DISABLE_RATE_LIMIT === 'true') {
@@ -162,21 +164,41 @@ export function enforceAiDailyQuota(req: AuthenticatedRequest, res: Response, ne
 
   const dailyLimit = Number(process.env.AI_DAILY_QUOTA || 25);
   const dateKey = new Date().toISOString().slice(0, 10);
-  const used = db.getAiDailyUsage(user.id, dateKey);
 
-  if (used >= dailyLimit) {
-    return sendError(
-      res,
-      `Daily AI quota reached (${dailyLimit} requests/day). Resets at 00:00 UTC.`,
-      429,
-      'AI_DAILY_QUOTA_EXCEEDED',
-      { dailyLimit, used, date: dateKey },
-      'ai'
-    );
+  if (!isPostgresConfigured()) {
+    const used = db.getAiDailyUsage(user.id, dateKey);
+    if (used >= dailyLimit) {
+      return sendError(
+        res,
+        `Daily AI quota reached (${dailyLimit} requests/day). Resets at 00:00 UTC.`,
+        429,
+        'AI_DAILY_QUOTA_EXCEEDED',
+        { dailyLimit, used, date: dateKey },
+        'ai'
+      );
+    }
+    const updatedCount = db.incrementAiDailyUsage(user.id, dateKey);
+    res.setHeader('X-AI-Quota-Limit', String(dailyLimit));
+    res.setHeader('X-AI-Quota-Remaining', String(Math.max(0, dailyLimit - updatedCount)));
+    return next();
   }
 
-  const updatedCount = db.incrementAiDailyUsage(user.id, dateKey);
-  res.setHeader('X-AI-Quota-Limit', String(dailyLimit));
-  res.setHeader('X-AI-Quota-Remaining', String(Math.max(0, dailyLimit - updatedCount)));
-  next();
+  db.tryConsumeAiDailyQuota(user.id, dateKey, dailyLimit)
+    .then(({ allowed, used }) => {
+      if (!allowed) {
+        sendError(
+          res,
+          `Daily AI quota reached (${dailyLimit} requests/day). Resets at 00:00 UTC.`,
+          429,
+          'AI_DAILY_QUOTA_EXCEEDED',
+          { dailyLimit, used, date: dateKey },
+          'ai'
+        );
+        return;
+      }
+      res.setHeader('X-AI-Quota-Limit', String(dailyLimit));
+      res.setHeader('X-AI-Quota-Remaining', String(Math.max(0, dailyLimit - used)));
+      next();
+    })
+    .catch(err => next(err));
 }

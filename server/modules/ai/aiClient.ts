@@ -26,7 +26,11 @@ function getServiceHeaders(): Record<string, string> {
   return headers;
 }
 
-async function postToAiService<T>(path: string, body: unknown, timeoutMs = 4000): Promise<T | null> {
+async function postToAiService<T>(
+  path: string,
+  body: unknown,
+  timeoutMs = Number(process.env.AI_SERVICE_TIMEOUT_MS || 6000)
+): Promise<T | null> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {

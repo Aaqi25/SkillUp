@@ -93,6 +93,7 @@ resourcesRouter.get('/roadmap', requireAuth, async (req: AuthenticatedRequest, r
       const gapReport = SkillGapEngine.generateReport(studentId, career);
       roadmap = RoadmapEngine.generateRoadmap(studentId, career, gapReport, roadmap);
       db.saveLearningRoadmap(roadmap);
+      await db.flush();
     }
 
     const allResources = db.getAllResources();

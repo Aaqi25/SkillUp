@@ -66,6 +66,7 @@ reassessmentRouter.post('/start', async (req: AuthenticatedRequest, res: Respons
     };
 
     db.createAssessmentAttempt(attempt);
+    await db.flush();
 
     // Sanitize questions (strip correct option and explanation)
     const sanitizedQuestions = selection.questions.map(q => ({
@@ -158,15 +159,16 @@ reassessmentRouter.post('/submit', async (req: AuthenticatedRequest, res: Respon
       }
     }
 
-    // Run deterministic evaluation
-    const result = ReassessmentEngine.evaluateReassessment({
-      studentId,
-      attemptId,
-      answers,
-      questions,
-    });
+    // Run deterministic evaluation and persist all updates atomically in one PostgreSQL transaction
+    const result = await db.runInTransaction(() =>
+      ReassessmentEngine.evaluateReassessment({
+        studentId,
+        attemptId,
+        answers,
+        questions,
+      })
+    );
 
-    await db.flush();
     return sendSuccess(res, result, 'reassessment');
   } catch (error: any) {
     return sendError(res, error?.message || 'Failed to process reassessment submission', 500, 'REASSESSMENT_SUBMIT_FAILED', error, 'reassessment');

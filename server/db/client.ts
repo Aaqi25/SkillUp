@@ -1,6 +1,12 @@
+import { PoolClient } from 'pg';
 import { INITIAL_SKILLS, INITIAL_CAREERS, CURATED_QUESTIONS } from './seedData.js';
 import { hashPassword } from '../modules/auth/authService.js';
-import { getPgPool, isPostgresConfigured } from './pool.js';
+import {
+  assertValidDatabaseConfiguration,
+  getPgPool,
+  isPostgresConfigured,
+  PgQueryablePool,
+} from './pool.js';
 import { runMigrations } from './migrate.js';
 import { seedPostgresDatabase } from './seed.js';
 import {
@@ -37,18 +43,12 @@ export interface DatabaseState {
   assessmentHistory: Map<string, AssessmentResult[]>;
   learningResources: Map<string, LearningResource>;
   userResourceProgress: Map<string, Map<string, UserResourceProgress>>;
-  revokedTokens: Map<string, number>; // tokenHash -> expiresAt epoch ms
-  aiUsageQuotas: Map<string, number>; // `${userId}:${YYYY-MM-DD}` -> count
+  revokedTokens: Map<string, number>;
+  aiUsageQuotas: Map<string, number>;
 }
 
-/**
- * Relational Database Client.
- * - In development/unit-test mode (no DATABASE_URL or DB_MODE=memory): runs purely in memory.
- * - In production mode (DATABASE_URL set): hydrates from PostgreSQL at startup and performs
- *   write-through persistence for all mutations via pg.Pool (e.g. Neon Serverless PostgreSQL).
- */
-class DatabaseClient {
-  private state: DatabaseState = {
+function createEmptyState(): DatabaseState {
+  return {
     users: new Map(),
     skills: new Map(),
     careers: new Map(),
@@ -68,15 +68,41 @@ class DatabaseClient {
     revokedTokens: new Map(),
     aiUsageQuotas: new Map(),
   };
+}
 
+function cloneMapOfMaps<K1, K2, V>(src: Map<K1, Map<K2, V>>): Map<K1, Map<K2, V>> {
+  const out = new Map<K1, Map<K2, V>>();
+  for (const [k, inner] of src.entries()) {
+    out.set(k, structuredClone(inner));
+  }
+  return out;
+}
+
+/**
+ * Relational Database Client.
+ * - Memory mode (tests / local dev without DATABASE_URL): runs purely in memory.
+ * - PostgreSQL mode (DATABASE_URL configured): validates config fail-closed in production,
+ *   hydrates exclusively from PostgreSQL at startup, serializes writes per entity key,
+ *   supports atomic multi-table transactions on a single checked-out PoolClient, and never
+ *   swallows persistence errors.
+ */
+class DatabaseClient {
+  private state: DatabaseState = createEmptyState();
   private initializedPg = false;
   private pendingWrites = new Set<Promise<void>>();
+  private keyQueues = new Map<string, Promise<void>>();
+  private activeTxClient: PoolClient | null = null;
+  private activeTxOps: Array<() => Promise<void>> = [];
 
   constructor() {
-    this.seedMemory();
+    if (!isPostgresConfigured() && process.env.NODE_ENV !== 'production') {
+      this.seedMemory();
+    }
   }
 
-  private seedMemory() {
+  private seedMemory(): void {
+    this.state = createEmptyState();
+
     const demoUser: User = {
       id: 'usr_student_demo_01',
       email: 'student@skillup.ai',
@@ -116,20 +142,81 @@ class DatabaseClient {
   }
 
   /**
-   * Initializes PostgreSQL persistence when DATABASE_URL is configured.
-   * Runs schema migrations (unless AUTO_MIGRATE=false), seeds catalog, and hydrates state.
+   * Resets internal state cleanly for automated unit/integration tests.
+   */
+  public resetForTesting(options?: { seedMemory?: boolean }): void {
+    this.initializedPg = false;
+    this.pendingWrites.clear();
+    this.keyQueues.clear();
+    this.activeTxClient = null;
+    this.activeTxOps = [];
+    if (options?.seedMemory) {
+      this.seedMemory();
+    } else {
+      this.state = createEmptyState();
+    }
+  }
+
+  private snapshotState(): DatabaseState {
+    return {
+      users: structuredClone(this.state.users),
+      skills: structuredClone(this.state.skills),
+      careers: structuredClone(this.state.careers),
+      questions: structuredClone(this.state.questions),
+      attempts: structuredClone(this.state.attempts),
+      userSkills: cloneMapOfMaps(this.state.userSkills),
+      studentSkillProfiles: structuredClone(this.state.studentSkillProfiles),
+      studentSkillHistories: cloneMapOfMaps(this.state.studentSkillHistories),
+      selectedCareers: structuredClone(this.state.selectedCareers),
+      userCareerGoals: new Map(this.state.userCareerGoals),
+      userRoadmaps: structuredClone(this.state.userRoadmaps),
+      learningRoadmaps: structuredClone(this.state.learningRoadmaps),
+      userGaps: structuredClone(this.state.userGaps),
+      assessmentHistory: structuredClone(this.state.assessmentHistory),
+      learningResources: structuredClone(this.state.learningResources),
+      userResourceProgress: cloneMapOfMaps(this.state.userResourceProgress),
+      revokedTokens: new Map(this.state.revokedTokens),
+      aiUsageQuotas: new Map(this.state.aiUsageQuotas),
+    };
+  }
+
+  private restoreState(snapshot: DatabaseState): void {
+    this.state = snapshot;
+  }
+
+  /**
+   * Initializes database persistence.
+   * Fails closed in production if DATABASE_URL is missing/invalid or DB_MODE=memory.
    */
   public async init(): Promise<void> {
-    if (this.initializedPg || !isPostgresConfigured()) return;
+    assertValidDatabaseConfiguration();
+
+    if (!isPostgresConfigured()) {
+      if (this.state.skills.size === 0) {
+        this.seedMemory();
+      }
+      return;
+    }
+
+    if (this.initializedPg) return;
+
+    const pool = getPgPool()!;
+    // Verify live connectivity before accepting traffic
+    await pool.query('SELECT 1');
 
     if (process.env.AUTO_MIGRATE !== 'false') {
       await runMigrations();
     }
+
     if (process.env.AUTO_SEED !== 'false') {
-      await seedPostgresDatabase();
+      const skillCountRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM skills');
+      const count = Number(skillCountRes.rows[0]?.cnt ?? 0);
+      if (count === 0) {
+        await seedPostgresDatabase();
+      }
     }
 
-    await this.hydrateFromPostgres();
+    await this.hydrateFromPostgres(pool);
     this.initializedPg = true;
     console.log('[DatabaseClient] PostgreSQL persistence initialized and state hydrated.');
   }
@@ -154,58 +241,174 @@ class DatabaseClient {
 
   /**
    * Awaits all pending write-through PostgreSQL queries.
-   * Call before returning responses on mutating requests to ensure durability across restarts.
+   * Rejects if any PostgreSQL write failed—never silently swallows errors.
    */
   public async flush(): Promise<void> {
     if (this.pendingWrites.size === 0) return;
     const writes = Array.from(this.pendingWrites);
-    await Promise.allSettled(writes);
+    await Promise.all(writes);
   }
 
-  private enqueueWrite(task: () => Promise<void>): void {
+  /**
+   * Executes a multi-step mutation inside a single PostgreSQL transaction (BEGIN/COMMIT/ROLLBACK)
+   * using one checked-out PoolClient. Rolls back both PostgreSQL and in-memory state on error.
+   */
+  public async runInTransaction<T>(fn: () => Promise<T> | T): Promise<T> {
+    if (!isPostgresConfigured()) {
+      return await fn();
+    }
+
+    // Ensure prior non-transactional writes are flushed before opening a transaction
+    await this.flush();
+
+    const pool = getPgPool()!;
+    const snapshot = this.snapshotState();
+    const client = await pool.connect();
+
+    this.activeTxClient = client;
+    this.activeTxOps = [];
+
+    try {
+      await client.query('BEGIN');
+      const result = await fn();
+      for (const op of this.activeTxOps) {
+        await op();
+      }
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      this.restoreState(snapshot);
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackErr) {
+        console.error('[DatabaseClient] ROLLBACK failed:', rollbackErr);
+      }
+      throw err;
+    } finally {
+      this.activeTxClient = null;
+      this.activeTxOps = [];
+      client.release();
+    }
+  }
+
+  /**
+   * Queues a write operation serialized per lockKey so concurrent writes to the same record
+   * execute in strict FIFO order. Errors propagate to flush().
+   */
+  private enqueueWrite(lockKey: string, task: (executor: PoolClient | PgQueryablePool) => Promise<void>): void {
     if (!isPostgresConfigured()) return;
+
+    if (this.activeTxClient) {
+      const txClient = this.activeTxClient;
+      this.activeTxOps.push(() => task(txClient));
+      return;
+    }
+
     const pool = getPgPool();
     if (!pool) return;
 
-    const promise = task()
-      .catch(err => {
-        console.error('[DatabaseClient] PostgreSQL write-through failed:', err);
+    const prev = this.keyQueues.get(lockKey) ?? Promise.resolve();
+    const run = prev
+      .catch(() => {
+        // Previous write failure on this key was reported to its caller; do not block subsequent writes
       })
-      .finally(() => {
-        this.pendingWrites.delete(promise);
-      });
-    this.pendingWrites.add(promise);
+      .then(() => task(pool));
+
+    const tracked = run.finally(() => {
+      this.pendingWrites.delete(tracked);
+      if (this.keyQueues.get(lockKey) === tracked) {
+        this.keyQueues.delete(lockKey);
+      }
+    });
+
+    this.keyQueues.set(lockKey, tracked);
+    this.pendingWrites.add(tracked);
   }
 
-  private async hydrateFromPostgres(): Promise<void> {
-    const pool = getPgPool()!;
+  /**
+   * Hydrates in-memory cache exclusively from PostgreSQL.
+   * Clears all existing state first so no stale demo users or skills remain.
+   */
+  public async hydrateFromPostgres(poolOverride?: PgQueryablePool): Promise<void> {
+    const pool = poolOverride || getPgPool()!;
+    this.state = createEmptyState();
 
-    // Users
-    const usersRes = await pool.query('SELECT * FROM users');
-    if (usersRes.rows.length > 0) {
-      this.state.users.clear();
-      for (const r of usersRes.rows) {
-        this.state.users.set(r.id, {
-          id: r.id,
-          email: r.email,
-          passwordHash: r.password_hash,
-          fullName: r.full_name,
-          role: r.role,
-          educationLevel: r.education_level || undefined,
-          degreeCourse: r.degree_course || undefined,
-          academicYear: r.academic_year || undefined,
-          learningPace: r.learning_pace || undefined,
-          careerInterests: Array.isArray(r.career_interests) ? r.career_interests : [],
-          learningPreferences: Array.isArray(r.learning_preferences) ? r.learning_preferences : [],
-          onboardingCompleted: Boolean(r.onboarding_completed),
-          targetCareerId: r.target_career_id || undefined,
-          createdAt: new Date(r.created_at).toISOString(),
-          updatedAt: new Date(r.updated_at).toISOString(),
-        });
-      }
+    // 1. Skills taxonomy
+    const skillsRes = await pool.query('SELECT * FROM skills');
+    for (const r of skillsRes.rows) {
+      this.state.skills.set(r.id, {
+        id: r.id,
+        name: r.name,
+        category: r.category,
+        parentSkillId: r.parent_skill_id || undefined,
+        description: r.description || '',
+        maxScore: Number(r.max_score ?? 100),
+      });
     }
 
-    // Questions (merge DB questions, including AI-generated ones)
+    // 2. Careers & required skills
+    const crsRes = await pool.query('SELECT * FROM career_required_skills');
+    const reqSkillsByCareer = new Map<string, CareerRole['requiredSkills']>();
+    for (const r of crsRes.rows) {
+      const list = reqSkillsByCareer.get(r.career_id) || [];
+      list.push({
+        skillId: r.skill_id,
+        skillName: r.skill_name,
+        weight: Number(r.weight),
+        targetLevel: Number(r.target_level),
+        minimumRecommendedLevel:
+          r.minimum_recommended_level !== null && r.minimum_recommended_level !== undefined
+            ? Number(r.minimum_recommended_level)
+            : Number(r.target_level),
+      });
+      reqSkillsByCareer.set(r.career_id, list);
+    }
+
+    const careersRes = await pool.query('SELECT * FROM careers');
+    for (const r of careersRes.rows) {
+      this.state.careers.set(r.id, {
+        id: r.id,
+        title: r.title,
+        name: r.name || r.title,
+        slug: r.slug,
+        category: r.category || 'Software Engineering',
+        description: r.description,
+        marketDemand: r.market_demand,
+        averageSalary: r.average_salary || undefined,
+        requiredSkills: reqSkillsByCareer.get(r.id) || [],
+      });
+    }
+
+    // 3. Curated learning resources
+    const lrRes = await pool.query('SELECT * FROM learning_resources');
+    for (const r of lrRes.rows) {
+      this.state.learningResources.set(r.id, {
+        id: r.id,
+        title: r.title,
+        description: r.description,
+        type: r.type,
+        provider: r.provider,
+        url: r.url,
+        skillId: r.skill_id,
+        skillName: r.skill_name,
+        difficulty: r.difficulty,
+        estimatedHours: Number(r.estimated_hours),
+        language: r.language,
+        isFree: Boolean(r.is_free),
+        isActive: Boolean(r.is_active),
+        curationRank: Number(r.curation_rank),
+        tags: Array.isArray(r.tags) ? r.tags : [],
+        createdAt: new Date(r.created_at).toISOString(),
+      });
+    }
+
+    // 4. Users
+    const usersRes = await pool.query('SELECT * FROM users');
+    for (const r of usersRes.rows) {
+      this.state.users.set(r.id, this.mapUserRow(r));
+    }
+
+    // 5. Questions (curated + AI-generated)
     const qRes = await pool.query('SELECT * FROM questions');
     for (const r of qRes.rows) {
       this.state.questions.set(r.id, {
@@ -221,7 +424,7 @@ class DatabaseClient {
       });
     }
 
-    // User skills
+    // 6. User skills
     const usRes = await pool.query('SELECT * FROM user_skills');
     for (const r of usRes.rows) {
       let map = this.state.userSkills.get(r.user_id);
@@ -238,7 +441,7 @@ class DatabaseClient {
       });
     }
 
-    // Assessment attempts
+    // 7. Assessment attempts (including result_id)
     const attRes = await pool.query('SELECT * FROM assessment_attempts');
     for (const r of attRes.rows) {
       this.state.attempts.set(r.id, {
@@ -248,21 +451,21 @@ class DatabaseClient {
         isReassessment: Boolean(r.is_reassessment),
         targetSkillIds: Array.isArray(r.target_skill_ids) ? r.target_skill_ids : [],
         questionIds: Array.isArray(r.question_ids) ? r.question_ids : [],
+        resultId: r.result_id || undefined,
         startedAt: new Date(r.started_at).toISOString(),
         completedAt: r.completed_at ? new Date(r.completed_at).toISOString() : undefined,
       });
     }
 
-    // Assessment results
+    // 8. Assessment results
     const resRows = await pool.query('SELECT * FROM assessment_results ORDER BY completed_at ASC');
-    this.state.assessmentHistory.clear();
     for (const r of resRows.rows) {
       const list = this.state.assessmentHistory.get(r.user_id) || [];
       list.push(r.result_payload as AssessmentResult);
       this.state.assessmentHistory.set(r.user_id, list);
     }
 
-    // Student skill profiles & histories
+    // 9. Student skill profiles & histories
     const profRows = await pool.query('SELECT * FROM student_skill_profiles');
     for (const r of profRows.rows) {
       this.state.studentSkillProfiles.set(r.user_id, r.profile_payload as StudentSkillProfile);
@@ -278,7 +481,7 @@ class DatabaseClient {
       map.set(r.skill_id, (r.entries || []) as SkillHistoryEntry[]);
     }
 
-    // Selected careers
+    // 10. Selected careers
     const selRows = await pool.query('SELECT * FROM selected_careers');
     for (const r of selRows.rows) {
       this.state.selectedCareers.set(r.student_id, {
@@ -289,13 +492,24 @@ class DatabaseClient {
       this.state.userCareerGoals.set(r.student_id, r.career_id);
     }
 
-    // Learning roadmaps
+    // 11. Learning roadmaps & legacy roadmaps
     const rmRows = await pool.query('SELECT * FROM learning_roadmaps');
     for (const r of rmRows.rows) {
       this.state.learningRoadmaps.set(r.student_id, r.roadmap_payload as LearningRoadmap);
     }
 
-    // User resource progress
+    const legRmRows = await pool.query('SELECT * FROM legacy_roadmaps');
+    for (const r of legRmRows.rows) {
+      this.state.userRoadmaps.set(r.user_id, r.roadmap_payload as PersonalizedRoadmap);
+    }
+
+    // 12. User skill gaps cache
+    const gapRows = await pool.query('SELECT * FROM user_skill_gaps_cache');
+    for (const r of gapRows.rows) {
+      this.state.userGaps.set(r.user_id, (r.gaps_payload || []) as SkillGapItem[]);
+    }
+
+    // 13. User resource progress
     const urpRows = await pool.query('SELECT * FROM user_resource_progress');
     for (const r of urpRows.rows) {
       let map = this.state.userResourceProgress.get(r.student_id);
@@ -306,20 +520,65 @@ class DatabaseClient {
       map.set(r.resource_id, r.progress_payload as UserResourceProgress);
     }
 
-    // Revoked tokens (prune expired)
+    // 14. Revoked tokens (prune expired)
     await pool.query('DELETE FROM revoked_tokens WHERE expires_at < NOW()');
     const revRows = await pool.query('SELECT token_hash, expires_at FROM revoked_tokens');
     for (const r of revRows.rows) {
       this.state.revokedTokens.set(r.token_hash, new Date(r.expires_at).getTime());
     }
 
-    // Today's AI usage quotas
+    // 15. Today's AI usage quotas
     const quotaRows = await pool.query(
       'SELECT user_id, usage_date::text AS usage_date, request_count FROM ai_usage_quotas WHERE usage_date = CURRENT_DATE'
     );
     for (const r of quotaRows.rows) {
       this.state.aiUsageQuotas.set(`${r.user_id}:${r.usage_date}`, Number(r.request_count));
     }
+  }
+
+  private mapUserRow(r: any): User {
+    return {
+      id: r.id,
+      email: r.email,
+      passwordHash: r.password_hash,
+      fullName: r.full_name,
+      role: r.role,
+      educationLevel: r.education_level || undefined,
+      degreeCourse: r.degree_course || undefined,
+      academicYear: r.academic_year || undefined,
+      learningPace: r.learning_pace || undefined,
+      careerInterests: Array.isArray(r.career_interests) ? r.career_interests : [],
+      learningPreferences: Array.isArray(r.learning_preferences) ? r.learning_preferences : [],
+      onboardingCompleted: Boolean(r.onboarding_completed),
+      targetCareerId: r.target_career_id || undefined,
+      createdAt: new Date(r.created_at).toISOString(),
+      updatedAt: new Date(r.updated_at).toISOString(),
+    };
+  }
+
+  /**
+   * Refreshes a user record from PostgreSQL so database-level role promotions or updates
+   * take effect immediately without overwriting database roles.
+   */
+  public async refreshUserFromPostgres(userId: string): Promise<User | undefined> {
+    if (!isPostgresConfigured()) return this.state.users.get(userId);
+    const pool = getPgPool()!;
+    const res = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
+    if (res.rows.length === 0) return undefined;
+    const fresh = this.mapUserRow(res.rows[0]);
+    this.state.users.set(fresh.id, fresh);
+    return fresh;
+  }
+
+  public async refreshUserByEmailFromPostgres(email: string): Promise<User | undefined> {
+    const normalized = email.trim().toLowerCase();
+    if (!isPostgresConfigured()) return this.getUserByEmail(normalized);
+    const pool = getPgPool()!;
+    const res = await pool.query('SELECT * FROM users WHERE LOWER(email) = $1', [normalized]);
+    if (res.rows.length === 0) return undefined;
+    const fresh = this.mapUserRow(res.rows[0]);
+    this.state.users.set(fresh.id, fresh);
+    return fresh;
   }
 
   // ==========================================
@@ -346,9 +605,8 @@ class DatabaseClient {
 
   createUser(user: User): User {
     this.state.users.set(user.id, user);
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
-      await pool.query(
+    this.enqueueWrite(`user:${user.id}`, async exec => {
+      await exec.query(
         `INSERT INTO users
            (id, email, password_hash, full_name, role, education_level, degree_course, academic_year, learning_pace, career_interests, learning_preferences, onboarding_completed, target_career_id, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13, $14, $15)
@@ -356,7 +614,6 @@ class DatabaseClient {
            email = EXCLUDED.email,
            password_hash = EXCLUDED.password_hash,
            full_name = EXCLUDED.full_name,
-           role = EXCLUDED.role,
            education_level = EXCLUDED.education_level,
            degree_course = EXCLUDED.degree_course,
            academic_year = EXCLUDED.academic_year,
@@ -388,6 +645,10 @@ class DatabaseClient {
     return user;
   }
 
+  /**
+   * Updates user profile fields in memory and PostgreSQL.
+   * Never overwrites database `role` unless `updates.role` is explicitly supplied.
+   */
   updateUser(id: string, updates: Partial<User>): User | undefined {
     const existing = this.state.users.get(id);
     if (!existing) return undefined;
@@ -397,7 +658,59 @@ class DatabaseClient {
       updatedAt: new Date().toISOString(),
     };
     this.state.users.set(id, updated);
-    this.createUser(updated); // write-through upsert
+
+    this.enqueueWrite(`user:${id}`, async exec => {
+      if (updates.role !== undefined) {
+        await exec.query(
+          `UPDATE users SET
+             email = $2, password_hash = $3, full_name = $4, role = $5,
+             education_level = $6, degree_course = $7, academic_year = $8, learning_pace = $9,
+             career_interests = $10::jsonb, learning_preferences = $11::jsonb,
+             onboarding_completed = $12, target_career_id = $13, updated_at = $14
+           WHERE id = $1`,
+          [
+            updated.id,
+            updated.email,
+            updated.passwordHash,
+            updated.fullName,
+            updated.role,
+            updated.educationLevel || null,
+            updated.degreeCourse || null,
+            updated.academicYear || null,
+            updated.learningPace || null,
+            JSON.stringify(updated.careerInterests || []),
+            JSON.stringify(updated.learningPreferences || []),
+            updated.onboardingCompleted,
+            updated.targetCareerId || null,
+            updated.updatedAt,
+          ]
+        );
+      } else {
+        await exec.query(
+          `UPDATE users SET
+             email = $2, password_hash = $3, full_name = $4,
+             education_level = $5, degree_course = $6, academic_year = $7, learning_pace = $8,
+             career_interests = $9::jsonb, learning_preferences = $10::jsonb,
+             onboarding_completed = $11, target_career_id = $12, updated_at = $13
+           WHERE id = $1`,
+          [
+            updated.id,
+            updated.email,
+            updated.passwordHash,
+            updated.fullName,
+            updated.educationLevel || null,
+            updated.degreeCourse || null,
+            updated.academicYear || null,
+            updated.learningPace || null,
+            JSON.stringify(updated.careerInterests || []),
+            JSON.stringify(updated.learningPreferences || []),
+            updated.onboardingCompleted,
+            updated.targetCareerId || null,
+            updated.updatedAt,
+          ]
+        );
+      }
+    });
     return updated;
   }
 
@@ -431,9 +744,8 @@ class DatabaseClient {
 
   addQuestion(question: AssessmentQuestion): void {
     this.state.questions.set(question.id, question);
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
-      await pool.query(
+    this.enqueueWrite(`question:${question.id}`, async exec => {
+      await exec.query(
         `INSERT INTO questions (id, skill_id, difficulty, question_text, options, correct_option_index, explanation, source, weight)
          VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9)
          ON CONFLICT (id) DO NOTHING`,
@@ -455,14 +767,14 @@ class DatabaseClient {
   // Assessment Attempts
   createAssessmentAttempt(attempt: AssessmentAttempt): AssessmentAttempt {
     this.state.attempts.set(attempt.id, attempt);
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
-      await pool.query(
+    this.enqueueWrite(`attempt:${attempt.id}`, async exec => {
+      await exec.query(
         `INSERT INTO assessment_attempts
-           (id, user_id, status, is_reassessment, target_skill_ids, question_ids, started_at, completed_at)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8)
+           (id, user_id, status, is_reassessment, target_skill_ids, question_ids, result_id, started_at, completed_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8, $9)
          ON CONFLICT (id) DO UPDATE SET
            status = EXCLUDED.status,
+           result_id = EXCLUDED.result_id,
            completed_at = EXCLUDED.completed_at`,
         [
           attempt.id,
@@ -471,6 +783,7 @@ class DatabaseClient {
           attempt.isReassessment,
           JSON.stringify(attempt.targetSkillIds || []),
           JSON.stringify(attempt.questionIds || []),
+          attempt.resultId || null,
           attempt.startedAt,
           attempt.completedAt || null,
         ]
@@ -530,10 +843,9 @@ class DatabaseClient {
       lastAssessedAt,
     });
 
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
+    this.enqueueWrite(`user_skill:${userId}:${skillId}`, async exec => {
       const rowId = `usk_${userId}_${skillId}`;
-      await pool.query(
+      await exec.query(
         `INSERT INTO user_skills (id, user_id, skill_id, skill_name, score, level, last_assessed_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (user_id, skill_id) DO UPDATE SET
@@ -551,9 +863,8 @@ class DatabaseClient {
     list.push(result);
     this.state.assessmentHistory.set(result.userId, list);
 
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
-      await pool.query(
+    this.enqueueWrite(`result:${result.assessmentId}`, async exec => {
+      await exec.query(
         `INSERT INTO assessment_results (assessment_id, user_id, is_reassessment, total_score, result_payload, completed_at)
          VALUES ($1, $2, $3, $4, $5::jsonb, $6)
          ON CONFLICT (assessment_id) DO UPDATE SET
@@ -599,15 +910,23 @@ class DatabaseClient {
     };
     this.state.selectedCareers.set(studentId, record);
     this.state.userCareerGoals.set(studentId, careerId);
+    const user = this.state.users.get(studentId);
+    if (user) {
+      user.targetCareerId = careerId;
+      user.updatedAt = record.selectedAt;
+    }
 
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
-      await pool.query(
+    this.enqueueWrite(`selected_career:${studentId}`, async exec => {
+      await exec.query(
         `INSERT INTO selected_careers (student_id, career_id, selected_at)
          VALUES ($1, $2, $3)
          ON CONFLICT (student_id) DO UPDATE SET
            career_id = EXCLUDED.career_id,
            selected_at = EXCLUDED.selected_at`,
+        [studentId, careerId, record.selectedAt]
+      );
+      await exec.query(
+        'UPDATE users SET target_career_id = $2, updated_at = $3 WHERE id = $1',
         [studentId, careerId, record.selectedAt]
       );
     });
@@ -630,6 +949,16 @@ class DatabaseClient {
 
   saveRoadmap(roadmap: PersonalizedRoadmap): void {
     this.state.userRoadmaps.set(roadmap.userId, roadmap);
+    this.enqueueWrite(`legacy_roadmap:${roadmap.userId}`, async exec => {
+      await exec.query(
+        `INSERT INTO legacy_roadmaps (user_id, roadmap_payload, updated_at)
+         VALUES ($1, $2::jsonb, NOW())
+         ON CONFLICT (user_id) DO UPDATE SET
+           roadmap_payload = EXCLUDED.roadmap_payload,
+           updated_at = NOW()`,
+        [roadmap.userId, JSON.stringify(roadmap)]
+      );
+    });
   }
 
   getUserRoadmap(userId: string): PersonalizedRoadmap | undefined {
@@ -638,9 +967,8 @@ class DatabaseClient {
 
   saveLearningRoadmap(roadmap: LearningRoadmap): void {
     this.state.learningRoadmaps.set(roadmap.studentId, roadmap);
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
-      await pool.query(
+    this.enqueueWrite(`learning_roadmap:${roadmap.studentId}`, async exec => {
+      await exec.query(
         `INSERT INTO learning_roadmaps (student_id, career_id, roadmap_payload, updated_at)
          VALUES ($1, $2, $3::jsonb, $4)
          ON CONFLICT (student_id) DO UPDATE SET
@@ -659,9 +987,8 @@ class DatabaseClient {
   deleteLearningRoadmap(studentId: string): boolean {
     const deleted = this.state.learningRoadmaps.delete(studentId);
     if (deleted) {
-      this.enqueueWrite(async () => {
-        const pool = getPgPool()!;
-        await pool.query('DELETE FROM learning_roadmaps WHERE student_id = $1', [studentId]);
+      this.enqueueWrite(`learning_roadmap:${studentId}`, async exec => {
+        await exec.query('DELETE FROM learning_roadmaps WHERE student_id = $1', [studentId]);
       });
     }
     return deleted;
@@ -758,6 +1085,16 @@ class DatabaseClient {
 
   saveUserGaps(userId: string, gaps: SkillGapItem[]): void {
     this.state.userGaps.set(userId, gaps);
+    this.enqueueWrite(`user_gaps:${userId}`, async exec => {
+      await exec.query(
+        `INSERT INTO user_skill_gaps_cache (user_id, gaps_payload, updated_at)
+         VALUES ($1, $2::jsonb, NOW())
+         ON CONFLICT (user_id) DO UPDATE SET
+           gaps_payload = EXCLUDED.gaps_payload,
+           updated_at = NOW()`,
+        [userId, JSON.stringify(gaps)]
+      );
+    });
   }
 
   getUserGaps(userId: string): SkillGapItem[] {
@@ -773,9 +1110,8 @@ class DatabaseClient {
     const id = profile.userId || (profile as any).studentId;
     if (!id) return;
     this.state.studentSkillProfiles.set(id, profile);
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
-      await pool.query(
+    this.enqueueWrite(`skill_profile:${id}`, async exec => {
+      await exec.query(
         `INSERT INTO student_skill_profiles (user_id, profile_payload, updated_at)
          VALUES ($1, $2::jsonb, NOW())
          ON CONFLICT (user_id) DO UPDATE SET
@@ -806,15 +1142,15 @@ class DatabaseClient {
     skillList.push(entry);
     userHistories.set(skillId, skillList);
 
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
-      await pool.query(
+    const snapshotEntries = structuredClone(skillList);
+    this.enqueueWrite(`skill_history:${userId}:${skillId}`, async exec => {
+      await exec.query(
         `INSERT INTO student_skill_histories (user_id, skill_id, entries, updated_at)
          VALUES ($1, $2, $3::jsonb, NOW())
          ON CONFLICT (user_id, skill_id) DO UPDATE SET
            entries = EXCLUDED.entries,
            updated_at = NOW()`,
-        [userId, skillId, JSON.stringify(skillList)]
+        [userId, skillId, JSON.stringify(snapshotEntries)]
       );
     });
   }
@@ -940,9 +1276,8 @@ class DatabaseClient {
 
     studentProgress.set(resourceId, record);
 
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
-      await pool.query(
+    this.enqueueWrite(`resource_progress:${studentId}:${resourceId}`, async exec => {
+      await exec.query(
         `INSERT INTO user_resource_progress (student_id, resource_id, progress_payload, updated_at)
          VALUES ($1, $2, $3::jsonb, $4)
          ON CONFLICT (student_id, resource_id) DO UPDATE SET
@@ -955,12 +1290,11 @@ class DatabaseClient {
     return record;
   }
 
-  // Security: Persistent Token Revocation & AI Quotas
+  // Security: Persistent Token Revocation & Atomic AI Quotas
   revokeTokenHash(tokenHash: string, expiresAtMs: number): void {
     this.state.revokedTokens.set(tokenHash, expiresAtMs);
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
-      await pool.query(
+    this.enqueueWrite(`revoked_token:${tokenHash}`, async exec => {
+      await exec.query(
         `INSERT INTO revoked_tokens (token_hash, expires_at)
          VALUES ($1, $2)
          ON CONFLICT (token_hash) DO NOTHING`,
@@ -983,24 +1317,82 @@ class DatabaseClient {
     return this.state.aiUsageQuotas.get(`${userId}:${dateKey}`) || 0;
   }
 
+  /**
+   * Synchronous memory increment + atomic SQL upsert (for in-memory unit tests or queued writes).
+   */
   incrementAiDailyUsage(userId: string, dateKey: string): number {
     const key = `${userId}:${dateKey}`;
     const nextCount = (this.state.aiUsageQuotas.get(key) || 0) + 1;
     this.state.aiUsageQuotas.set(key, nextCount);
 
-    this.enqueueWrite(async () => {
-      const pool = getPgPool()!;
-      await pool.query(
+    this.enqueueWrite(`ai_quota:${key}`, async exec => {
+      const res = await exec.query(
         `INSERT INTO ai_usage_quotas (user_id, usage_date, request_count, updated_at)
-         VALUES ($1, $2::date, $3, NOW())
+         VALUES ($1, $2::date, 1, NOW())
          ON CONFLICT (user_id, usage_date) DO UPDATE SET
-           request_count = EXCLUDED.request_count,
-           updated_at = NOW()`,
-        [userId, dateKey, nextCount]
+           request_count = ai_usage_quotas.request_count + 1,
+           updated_at = NOW()
+         RETURNING request_count`,
+        [userId, dateKey]
       );
+      if (res.rows[0]?.request_count !== undefined) {
+        this.state.aiUsageQuotas.set(key, Number(res.rows[0].request_count));
+      }
     });
 
     return nextCount;
+  }
+
+  /**
+   * Atomic conditional SQL quota increment (prevents race conditions exceeding dailyLimit).
+   * Returns { allowed, used }.
+   */
+  async tryConsumeAiDailyQuota(
+    userId: string,
+    dateKey: string,
+    dailyLimit: number
+  ): Promise<{ allowed: boolean; used: number }> {
+    const key = `${userId}:${dateKey}`;
+    if (dailyLimit <= 0) {
+      return { allowed: false, used: this.state.aiUsageQuotas.get(key) || 0 };
+    }
+
+    if (!isPostgresConfigured()) {
+      const current = this.state.aiUsageQuotas.get(key) || 0;
+      if (current >= dailyLimit) {
+        return { allowed: false, used: current };
+      }
+      const next = current + 1;
+      this.state.aiUsageQuotas.set(key, next);
+      return { allowed: true, used: next };
+    }
+
+    const pool = getPgPool()!;
+    const res = await pool.query(
+      `WITH attempt AS (
+         INSERT INTO ai_usage_quotas (user_id, usage_date, request_count, updated_at)
+         VALUES ($1, $2::date, 1, NOW())
+         ON CONFLICT (user_id, usage_date) DO UPDATE
+           SET request_count = ai_usage_quotas.request_count + 1,
+               updated_at = NOW()
+           WHERE ai_usage_quotas.request_count < $3
+         RETURNING request_count
+       )
+       SELECT
+         COALESCE(
+           (SELECT request_count FROM attempt),
+           (SELECT request_count FROM ai_usage_quotas WHERE user_id = $1 AND usage_date = $2::date),
+           0
+         ) AS request_count,
+         EXISTS (SELECT 1 FROM attempt) AS consumed`,
+      [userId, dateKey, dailyLimit]
+    );
+
+    const row = res.rows[0];
+    const used = Number(row?.request_count ?? 0);
+    const allowed = Boolean(row?.consumed);
+    this.state.aiUsageQuotas.set(key, used);
+    return { allowed, used };
   }
 }
 

@@ -58,6 +58,7 @@ export class DashboardEngine {
       const gapReport = SkillGapEngine.generateReport(studentId, targetCareer);
       roadmap = RoadmapEngine.generateRoadmap(studentId, targetCareer, gapReport, roadmap);
       db.saveLearningRoadmap(roadmap);
+      await db.flush();
     }
 
     // 4. Calculate progress snapshot via Module 8 ProgressEngine

@@ -64,6 +64,7 @@ roadmapRouter.get('/', requireAuth, async (req: AuthenticatedRequest, res: Respo
       const gapReport = SkillGapEngine.generateReport(studentId, career);
       roadmap = RoadmapEngine.generateRoadmap(studentId, career, gapReport, roadmap);
       db.saveLearningRoadmap(roadmap);
+      await db.flush();
     }
 
     return sendSuccess(res, roadmap, 'roadmap');

@@ -58,6 +58,7 @@ progressRouter.get('/', requireAuth, async (req: AuthenticatedRequest, res: Resp
       const gapReport = SkillGapEngine.generateReport(studentId, career);
       roadmap = RoadmapEngine.generateRoadmap(studentId, career, gapReport, roadmap);
       db.saveLearningRoadmap(roadmap);
+      await db.flush();
     }
 
     const userSkills = db.getUserSkills(studentId);
@@ -117,6 +118,7 @@ progressRouter.get('/summary', requireAuth, async (req: AuthenticatedRequest, re
       const gapReport = SkillGapEngine.generateReport(studentId, career);
       roadmap = RoadmapEngine.generateRoadmap(studentId, career, gapReport, roadmap);
       db.saveLearningRoadmap(roadmap);
+      await db.flush();
     }
 
     const userSkills = db.getUserSkills(studentId);
@@ -165,6 +167,7 @@ progressRouter.get('/skills', requireAuth, async (req: AuthenticatedRequest, res
       const gapReport = SkillGapEngine.generateReport(studentId, career);
       roadmap = RoadmapEngine.generateRoadmap(studentId, career, gapReport, roadmap);
       db.saveLearningRoadmap(roadmap);
+      await db.flush();
     }
 
     const allResources = db.getAllResources();
@@ -271,44 +274,50 @@ progressRouter.patch('/roadmap-item/:itemId', requireAuth, async (req: Authentic
 /**
  * Backward compatibility route for legacy milestone completion.
  */
-progressRouter.post('/complete-milestone', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const userId = req.user!.id;
-  const { milestoneId } = req.body || {};
+progressRouter.post('/complete-milestone', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const { milestoneId } = req.body || {};
 
-  if (!milestoneId) {
-    return sendError(res, 'milestoneId is required', 400, 'INVALID_INPUT', null, 'progress');
-  }
+    if (!milestoneId) {
+      return sendError(res, 'milestoneId is required', 400, 'INVALID_INPUT', null, 'progress');
+    }
 
-  // Check legacy roadmap first
-  const legacyRoadmap = db.getUserRoadmap(userId);
-  if (legacyRoadmap) {
-    const targetIndex = legacyRoadmap.milestones.findIndex(m => m.id === milestoneId);
-    if (targetIndex !== -1) {
-      legacyRoadmap.milestones[targetIndex].status = 'completed';
-      if (targetIndex + 1 < legacyRoadmap.milestones.length) {
-        legacyRoadmap.milestones[targetIndex + 1].status = 'in_progress';
+    // Check legacy roadmap first
+    const legacyRoadmap = db.getUserRoadmap(userId);
+    if (legacyRoadmap) {
+      const targetIndex = legacyRoadmap.milestones.findIndex(m => m.id === milestoneId);
+      if (targetIndex !== -1) {
+        legacyRoadmap.milestones[targetIndex].status = 'completed';
+        if (targetIndex + 1 < legacyRoadmap.milestones.length) {
+          legacyRoadmap.milestones[targetIndex + 1].status = 'in_progress';
+        }
+        db.saveRoadmap(legacyRoadmap);
+        await db.flush();
+        return sendSuccess(res, {
+          completedMilestoneId: milestoneId,
+          roadmap: legacyRoadmap,
+          suggestReassessment: true,
+        }, 'progress');
       }
-      db.saveRoadmap(legacyRoadmap);
-      return sendSuccess(res, {
-        completedMilestoneId: milestoneId,
-        roadmap: legacyRoadmap,
-        suggestReassessment: true,
-      }, 'progress');
     }
-  }
 
-  // Check modern learning roadmap
-  const modernRoadmap = db.getLearningRoadmap(userId);
-  if (modernRoadmap) {
-    const result = db.updateRoadmapItem(userId, milestoneId, { completionPercentage: 100 });
-    if (result) {
-      return sendSuccess(res, {
-        completedMilestoneId: milestoneId,
-        roadmap: result.roadmap,
-        suggestReassessment: true,
-      }, 'progress');
+    // Check modern learning roadmap
+    const modernRoadmap = db.getLearningRoadmap(userId);
+    if (modernRoadmap) {
+      const result = db.updateRoadmapItem(userId, milestoneId, { completionPercentage: 100 });
+      if (result) {
+        await db.flush();
+        return sendSuccess(res, {
+          completedMilestoneId: milestoneId,
+          roadmap: result.roadmap,
+          suggestReassessment: true,
+        }, 'progress');
+      }
     }
-  }
 
-  return sendError(res, 'Milestone or roadmap item not found', 404, 'NOT_FOUND', null, 'progress');
+    return sendError(res, 'Milestone or roadmap item not found', 404, 'NOT_FOUND', null, 'progress');
+  } catch (error) {
+    return sendError(res, 'Failed to complete milestone', 500, 'MILESTONE_UPDATE_FAILED', null, 'progress');
+  }
 });
