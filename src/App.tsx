@@ -94,10 +94,7 @@ export default function App() {
   const handleQuickDemoLogin = async () => {
     try {
       setIsLoadingSession(true);
-      const res = await api.login({
-        email: 'student@skillup.ai',
-        password: 'StudentPass123!',
-      });
+      const res = await api.demoLogin();
       setCurrentUser(res.user);
       setCurrentScreen('dashboard');
     } catch (err) {

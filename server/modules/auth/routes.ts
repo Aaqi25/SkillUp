@@ -16,6 +16,7 @@ import {
   hashToken,
   toSafeUser,
 } from './authService.js';
+import { requireTurnstile } from './turnstile.js';
 import { User } from '../../common/types.js';
 
 // RFC-5322 simplified email regex: validates local@domain.tld format
@@ -38,7 +39,7 @@ function setSessionCookie(res: Response, token: string): void {
  * POST /api/auth/register
  * Student registration with email format validation and password length checks.
  */
-authRouter.post('/register', async (req: Request, res: Response, next: NextFunction) => {
+authRouter.post('/register', requireTurnstile('register'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { email, password, fullName, educationLevel, degreeCourse, academicYear } = req.body;
 
@@ -117,7 +118,7 @@ authRouter.post('/register', async (req: Request, res: Response, next: NextFunct
  * POST /api/auth/login
  * Validates credentials and generates signed session token.
  */
-authRouter.post('/login', async (req: Request, res: Response, next: NextFunction) => {
+authRouter.post('/login', requireTurnstile('login'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { email, password } = req.body;
 
@@ -137,6 +138,43 @@ authRouter.post('/login', async (req: Request, res: Response, next: NextFunction
     const isPasswordValid = verifyPassword(String(password), user.passwordHash);
     if (!isPasswordValid) {
       return sendError(res, 'Invalid email or password', 401, 'INVALID_CREDENTIALS', null, 'auth');
+    }
+
+    const token = createSessionToken(user);
+    const safeUser = toSafeUser(user);
+    setSessionCookie(res, token);
+
+    return sendSuccess(
+      res,
+      {
+        token,
+        user: safeUser,
+      },
+      'auth'
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/auth/demo-login
+ * Preserves instant one-click demo access strictly for the seeded demo student account
+ * without weakening Turnstile enforcement on /api/auth/login or /api/auth/register.
+ */
+authRouter.post('/demo-login', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (process.env.ENABLE_DEMO_LOGIN === 'false') {
+      return sendError(res, 'Demo login is disabled in this environment', 403, 'DEMO_LOGIN_DISABLED', null, 'auth');
+    }
+
+    const demoEmail = 'student@skillup.ai';
+    const user =
+      (await db.refreshUserByEmailFromPostgres(demoEmail)) ||
+      db.getUserByEmail(demoEmail);
+
+    if (!user) {
+      return sendError(res, 'Demo student account is not available', 404, 'DEMO_ACCOUNT_NOT_FOUND', null, 'auth');
     }
 
     const token = createSessionToken(user);

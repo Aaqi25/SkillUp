@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { api } from '../../services/api.js';
 import { UserProfile } from '../../types/index.js';
 import { Lock, Mail, AlertCircle, ArrowRight, LogIn, Sparkles } from 'lucide-react';
+import { TurnstileWidget } from './TurnstileWidget.js';
 
 interface LoginProps {
   onSuccess: (user: UserProfile) => void;
@@ -14,6 +15,8 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,14 +27,22 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
       return;
     }
 
+    if (!turnstileToken) {
+      setError('Please complete the security verification challenge.');
+      return;
+    }
+
     setIsLoading(true);
     try {
       const response = await api.login({
         email: email.trim().toLowerCase(),
         password,
+        turnstileToken,
       });
       onSuccess(response.user);
     } catch (err: unknown) {
+      setTurnstileToken('');
+      setTurnstileResetKey(k => k + 1);
       setError(err instanceof Error ? err.message : 'Invalid credentials. Please verify your email and password.');
     } finally {
       setIsLoading(false);
@@ -122,11 +133,18 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
             </div>
           </div>
 
+          <TurnstileWidget
+            id="turnstile-login"
+            action="login"
+            onTokenChange={setTurnstileToken}
+            resetSignal={turnstileResetKey}
+          />
+
           <button
             id="btn-login-submit"
             type="submit"
-            disabled={isLoading}
-            className="w-full mt-2 py-2.5 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2 disabled:opacity-60"
+            disabled={isLoading || !turnstileToken}
+            className="w-full mt-2 py-2.5 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isLoading ? (
               <span>Signing In...</span>

@@ -131,11 +131,13 @@ export interface RegisterPayload {
   educationLevel?: string;
   degreeCourse?: string;
   academicYear?: string;
+  turnstileToken: string;
 }
 
 export interface LoginPayload {
   email: string;
   password: string;
+  turnstileToken: string;
 }
 
 export interface ProfileUpdatePayload {
@@ -165,6 +167,16 @@ export const api = {
     const data = await fetchJson<AuthResponse>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+    if (data.token) {
+      authStorage.setToken(data.token);
+    }
+    return data;
+  },
+
+  demoLogin: async (): Promise<AuthResponse> => {
+    const data = await fetchJson<AuthResponse>('/api/auth/demo-login', {
+      method: 'POST',
     });
     if (data.token) {
       authStorage.setToken(data.token);

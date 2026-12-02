@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { api } from '../../services/api.js';
 import { UserProfile } from '../../types/index.js';
-import { Lock, Mail, User, AlertCircle, ArrowRight, CheckCircle2, GraduationCap } from 'lucide-react';
+import { Lock, Mail, User, AlertCircle, ArrowRight, GraduationCap } from 'lucide-react';
+import { TurnstileWidget } from './TurnstileWidget.js';
 
 interface RegisterProps {
   onSuccess: (user: UserProfile) => void;
@@ -17,6 +18,8 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
   const [academicYear, setAcademicYear] = useState('Year 2');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,6 +37,10 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
       setError('Password must be at least 8 characters long.');
       return;
     }
+    if (!turnstileToken) {
+      setError('Please complete the security verification challenge.');
+      return;
+    }
 
     setIsLoading(true);
     try {
@@ -44,9 +51,12 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
         educationLevel,
         degreeCourse,
         academicYear,
+        turnstileToken,
       });
       onSuccess(response.user);
     } catch (err: unknown) {
+      setTurnstileToken('');
+      setTurnstileResetKey(k => k + 1);
       setError(err instanceof Error ? err.message : 'Registration failed. Please try again.');
     } finally {
       setIsLoading(false);
@@ -173,11 +183,18 @@ export const RegisterPage: React.FC<RegisterProps> = ({ onSuccess, onSwitchToLog
             </div>
           </div>
 
+          <TurnstileWidget
+            id="turnstile-register"
+            action="register"
+            onTokenChange={setTurnstileToken}
+            resetSignal={turnstileResetKey}
+          />
+
           <button
             id="btn-register-submit"
             type="submit"
-            disabled={isLoading}
-            className="w-full mt-2 py-2.5 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2 disabled:opacity-60"
+            disabled={isLoading || !turnstileToken}
+            className="w-full mt-2 py-2.5 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isLoading ? (
               <span>Creating Account...</span>
