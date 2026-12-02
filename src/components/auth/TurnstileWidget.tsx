@@ -1,29 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-
-const TURNSTILE_SCRIPT_ID = 'cf-turnstile-script';
-const TURNSTILE_SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-
-interface TurnstileApi {
-  render: (
-    container: HTMLElement | string,
-    options: {
-      sitekey: string;
-      action?: string;
-      callback?: (token: string) => void;
-      'expired-callback'?: () => void;
-      'error-callback'?: () => void;
-      theme?: 'light' | 'dark' | 'auto';
-    }
-  ) => string;
-  reset: (widgetId?: string) => void;
-  remove: (widgetId?: string) => void;
-}
-
-declare global {
-  interface Window {
-    turnstile?: TurnstileApi;
-  }
-}
+import { loadTurnstileScript } from './turnstileScriptLoader.js';
 
 interface TurnstileWidgetProps {
   id?: string;
@@ -44,85 +20,105 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
   onTokenChangeRef.current = onTokenChange;
 
   const siteKey = ((import.meta as any).env?.VITE_TURNSTILE_SITE_KEY || '').trim();
-  const [scriptReady, setScriptReady] = useState<boolean>(() => Boolean(typeof window !== 'undefined' && window.turnstile));
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(() =>
+    typeof window !== 'undefined' && window.turnstile ? 'ready' : 'loading'
+  );
   const [widgetError, setWidgetError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
-  // Load official Cloudflare Turnstile explicit-render script safely
+  // Load Cloudflare Turnstile script safely, deduplicate in-flight loads, and render explicitly
   useEffect(() => {
     if (!siteKey) return;
-    if (window.turnstile) {
-      setScriptReady(true);
-      return;
-    }
 
-    let script = document.getElementById(TURNSTILE_SCRIPT_ID) as HTMLScriptElement | null;
-    const handleLoad = () => setScriptReady(true);
-    const handleError = () => setWidgetError('Unable to load Cloudflare security verification.');
-
-    if (!script) {
-      script = document.createElement('script');
-      script.id = TURNSTILE_SCRIPT_ID;
-      script.src = TURNSTILE_SCRIPT_SRC;
-      script.async = true;
-      script.defer = true;
-      document.head.appendChild(script);
-    }
-
-    script.addEventListener('load', handleLoad);
-    script.addEventListener('error', handleError);
-
-    return () => {
-      script?.removeEventListener('load', handleLoad);
-      script?.removeEventListener('error', handleError);
-    };
-  }, [siteKey]);
-
-  // Explicitly render & clean up Turnstile widget instance
-  useEffect(() => {
-    if (!siteKey || !scriptReady || !containerRef.current || !window.turnstile) {
-      return;
-    }
-
-    if (widgetIdRef.current) {
-      window.turnstile.remove(widgetIdRef.current);
-      widgetIdRef.current = null;
-    }
-
+    let cancelled = false;
     setWidgetError(null);
-    const widgetId = window.turnstile.render(containerRef.current, {
-      sitekey: siteKey,
-      action,
-      theme: 'light',
-      callback: (token: string) => {
-        setWidgetError(null);
-        onTokenChangeRef.current(token);
-      },
-      'expired-callback': () => {
+    setStatus(typeof window !== 'undefined' && window.turnstile ? 'ready' : 'loading');
+
+    loadTurnstileScript()
+      .then(turnstileApi => {
+        if (cancelled || !containerRef.current) {
+          return;
+        }
+
+        if (widgetIdRef.current) {
+          try {
+            turnstileApi.remove(widgetIdRef.current);
+          } catch {
+            // Ignore cleanup errors if the widget container was already detached
+          }
+          widgetIdRef.current = null;
+        }
+
+        const widgetId = turnstileApi.render(containerRef.current, {
+          sitekey: siteKey,
+          action,
+          theme: 'light',
+          callback: (token: string) => {
+            if (cancelled) return;
+            setWidgetError(null);
+            setStatus('ready');
+            onTokenChangeRef.current(token);
+          },
+          'expired-callback': () => {
+            if (cancelled) return;
+            onTokenChangeRef.current('');
+          },
+          'error-callback': () => {
+            if (cancelled) return;
+            onTokenChangeRef.current('');
+            setWidgetError('Verification challenge failed. Please retry.');
+          },
+        });
+        widgetIdRef.current = widgetId;
+        setStatus('ready');
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
         onTokenChangeRef.current('');
-      },
-      'error-callback': () => {
-        onTokenChangeRef.current('');
-        setWidgetError('Verification challenge failed. Please retry.');
-      },
-    });
-    widgetIdRef.current = widgetId;
+        setStatus('error');
+        setWidgetError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Unable to load Cloudflare security verification.'
+        );
+      });
 
     return () => {
-      if (widgetIdRef.current && window.turnstile) {
-        window.turnstile.remove(widgetIdRef.current);
+      cancelled = true;
+      if (widgetIdRef.current && typeof window !== 'undefined' && window.turnstile) {
+        try {
+          window.turnstile.remove(widgetIdRef.current);
+        } catch {
+          // Ignore cleanup errors on unmount
+        }
         widgetIdRef.current = null;
       }
       onTokenChangeRef.current('');
     };
-  }, [siteKey, scriptReady, action]);
+  }, [siteKey, action, loadAttempt]);
 
   // Reset single-use token after a failed submit attempt
   useEffect(() => {
-    if (resetSignal > 0 && widgetIdRef.current && window.turnstile) {
+    if (resetSignal > 0 && widgetIdRef.current && typeof window !== 'undefined' && window.turnstile) {
       onTokenChangeRef.current('');
       window.turnstile.reset(widgetIdRef.current);
     }
   }, [resetSignal]);
+
+  const handleRetry = () => {
+    if (widgetIdRef.current && typeof window !== 'undefined' && window.turnstile) {
+      try {
+        window.turnstile.remove(widgetIdRef.current);
+      } catch {
+        // Ignore cleanup errors on retry
+      }
+      widgetIdRef.current = null;
+    }
+    onTokenChangeRef.current('');
+    setWidgetError(null);
+    setStatus('loading');
+    setLoadAttempt(n => n + 1);
+  };
 
   if (!siteKey) {
     return (
@@ -135,7 +131,20 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
   return (
     <div className="flex flex-col items-center gap-1.5 my-2">
       <div id={id} ref={containerRef} />
-      {widgetError && <p className="text-[11px] text-rose-600">{widgetError}</p>}
+      {status === 'loading' && !widgetError && (
+        <p className="text-[11px] text-slate-500">Loading security verification...</p>
+      )}
+      {widgetError && <p className="text-[11px] text-rose-600 text-center">{widgetError}</p>}
+      {status === 'error' && (
+        <button
+          id={id ? `${id}-retry` : 'turnstile-retry'}
+          type="button"
+          onClick={handleRetry}
+          className="text-[11px] font-semibold text-blue-700 hover:text-blue-800 underline underline-offset-2"
+        >
+          Retry verification
+        </button>
+      )}
     </div>
   );
 };

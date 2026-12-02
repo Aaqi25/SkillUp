@@ -4,6 +4,7 @@ import { getClientIp } from '../../common/middleware/security.js';
 
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const VERIFY_TIMEOUT_MS = 5000;
+const MAX_TURNSTILE_TOKEN_LENGTH = 2048;
 
 export type TurnstileAction = 'login' | 'register';
 
@@ -76,12 +77,31 @@ export async function verifyTurnstileToken(
     }
   }
 
-  if (typeof token !== 'string' || token.trim().length === 0) {
+  if (typeof token !== 'string') {
     return {
       ok: false,
       statusCode: 400,
       code: 'TURNSTILE_TOKEN_MISSING',
       message: 'Security verification challenge is required.',
+    };
+  }
+
+  const trimmedToken = token.trim();
+  if (trimmedToken.length === 0) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'TURNSTILE_TOKEN_MISSING',
+      message: 'Security verification challenge is required.',
+    };
+  }
+
+  if (trimmedToken.length > MAX_TURNSTILE_TOKEN_LENGTH) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'TURNSTILE_TOKEN_INVALID',
+      message: 'Security verification token is invalid.',
     };
   }
 
@@ -91,7 +111,7 @@ export async function verifyTurnstileToken(
   try {
     const form = new URLSearchParams();
     form.set('secret', secret);
-    form.set('response', token.trim());
+    form.set('response', trimmedToken);
     if (remoteIp && remoteIp !== 'unknown') {
       form.set('remoteip', remoteIp);
     }

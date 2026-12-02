@@ -10,7 +10,13 @@
  * 7. Siteverify network / HTTP outage fails safely (503) without exposing TURNSTILE_SECRET.
  * 8. Valid hostname and endpoint-specific action permit registration & login (200).
  * 9. Missing TURNSTILE_SECRET or TURNSTILE_EXPECTED_HOSTNAME in production fails closed (503).
- * 10. Demo login endpoint preserves instant demo sign-in and respects ENABLE_DEMO_LOGIN=false.
+ * 10. Removed /api/auth/demo-login returns 404 without issuing a session while normal login still works.
+ * 11. Oversized tokens (> 2048 trimmed chars) are rejected (400 TURNSTILE_TOKEN_INVALID) before calling fetch.
+ * 12. Exhaustive local token input validation (empty, whitespace, non-string, 2048 boundary) never calls fetch when invalid.
+ * 13. Expired token (timeout-or-duplicate), Siteverify AbortError timeout, and malformed 200 non-JSON fail safely.
+ * 14. Comma-separated TURNSTILE_EXPECTED_HOSTNAME allowlist & empty/whitespace hostname fail-closed in production.
+ * 15. Production ignores DISABLE_TURNSTILE=true and non-production modes preserve intended behavior.
+ * 16. Frontend Turnstile script loader handles load, failure, retry, concurrency, already-loaded, and stale DOM recovery.
  */
 
 import assert from 'node:assert';
@@ -19,6 +25,13 @@ import express from 'express';
 import { authRouter } from '../server/modules/auth/routes.js';
 import { errorHandler } from '../server/common/middleware/errorHandler.js';
 import { db } from '../server/db/client.js';
+import {
+  createTurnstileScriptLoader,
+  TURNSTILE_SCRIPT_ID,
+  TURNSTILE_SCRIPT_SRC,
+  TurnstileApi,
+  TurnstileScriptElementLike,
+} from '../src/components/auth/turnstileScriptLoader.js';
 
 export async function runTurnstileTests(): Promise<void> {
   console.log('\n--- Running Cloudflare Turnstile Security Tests ---');
@@ -26,7 +39,7 @@ export async function runTurnstileTests(): Promise<void> {
   const prevSecret = process.env.TURNSTILE_SECRET;
   const prevHostname = process.env.TURNSTILE_EXPECTED_HOSTNAME;
   const prevNodeEnv = process.env.NODE_ENV;
-  const prevDemoFlag = process.env.ENABLE_DEMO_LOGIN;
+  const prevDisableTurnstile = process.env.DISABLE_TURNSTILE;
   const origFetch = globalThis.fetch;
 
   const restoreEnv = (k: string, v: string | undefined) => {
@@ -321,22 +334,420 @@ export async function runTurnstileTests(): Promise<void> {
     assert.strictEqual(((await prodNoHostname.json()) as any).error?.code, 'TURNSTILE_UNCONFIGURED');
     console.log('✓ Turnstile Test 9 Passed: Production missing secret or expected hostname fails closed (503)');
 
-    // 10. Demo login endpoint preserves instant demo sign-in
+    // 10. /api/auth/demo-login is removed (404, no session) while normal Turnstile-protected login still works
     process.env.NODE_ENV = 'test';
-    const demoOk = await origFetch(`${baseUrl}/api/auth/demo-login`, { method: 'POST' });
-    assert.strictEqual(demoOk.status, 200);
-    assert.strictEqual(((await demoOk.json()) as any).data?.user?.email, 'student@skillup.ai');
+    process.env.TURNSTILE_SECRET = 'test_turnstile_secret_never_exposed';
+    process.env.TURNSTILE_EXPECTED_HOSTNAME = 'skillup-backend-zs7v.onrender.com';
 
-    process.env.ENABLE_DEMO_LOGIN = 'false';
-    const demoDisabled = await origFetch(`${baseUrl}/api/auth/demo-login`, { method: 'POST' });
-    assert.strictEqual(demoDisabled.status, 403);
-    console.log('✓ Turnstile Test 10 Passed: Instant demo login preserved & controllable via ENABLE_DEMO_LOGIN');
+    const demoRemoved = await origFetch(`${baseUrl}/api/auth/demo-login`, { method: 'POST' });
+    assert.strictEqual(demoRemoved.status, 404, 'Removed /api/auth/demo-login must return 404');
+    const demoSetCookie = demoRemoved.headers.get('set-cookie') || '';
+    assert.strictEqual(demoSetCookie.includes('skillup_session'), false, 'Removed endpoint must not set session cookie');
+
+    mockSiteverify(
+      () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            hostname: 'skillup-backend-zs7v.onrender.com',
+            action: 'login',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+    const normalLogin = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'student@skillup.ai',
+        password: 'StudentPass123!',
+        turnstileToken: 'normal-login-valid-token',
+      }),
+    });
+    assert.strictEqual(normalLogin.status, 200, 'Normal Turnstile-protected login must continue to succeed');
+    const normalLoginJson = (await normalLogin.json()) as any;
+    assert.ok(normalLoginJson.data?.token, 'Normal login must issue a session token');
+    assert.strictEqual(normalLoginJson.data?.user?.email, 'student@skillup.ai');
+    console.log('✓ Turnstile Test 10 Passed: /api/auth/demo-login removed (404) & normal Turnstile login verified');
+
+    // 11. Oversized tokens (> 2048 trimmed chars) are rejected with 400 TURNSTILE_TOKEN_INVALID without calling fetch
+    let siteverifyCalls = 0;
+    mockSiteverify(() => {
+      siteverifyCalls += 1;
+      return new Response(
+        JSON.stringify({
+          success: true,
+          hostname: 'skillup-backend-zs7v.onrender.com',
+          action: 'login',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const oversizedLogin = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'student@skillup.ai',
+        password: 'StudentPass123!',
+        turnstileToken: 'a'.repeat(2049),
+      }),
+    });
+    assert.strictEqual(oversizedLogin.status, 400);
+    assert.strictEqual(((await oversizedLogin.json()) as any).error?.code, 'TURNSTILE_TOKEN_INVALID');
+
+    const oversizedRegister = await origFetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'oversized@example.com',
+        password: 'Password123!',
+        fullName: 'Oversized User',
+        turnstileToken: ` ${'b'.repeat(2049)} `,
+      }),
+    });
+    assert.strictEqual(oversizedRegister.status, 400);
+    assert.strictEqual(((await oversizedRegister.json()) as any).error?.code, 'TURNSTILE_TOKEN_INVALID');
+    assert.strictEqual(siteverifyCalls, 0, 'Siteverify fetch must not be called for oversized tokens');
+
+    // Boundary: trimmed length === 2048 passes local length guard and reaches Siteverify
+    const boundaryLogin = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'student@skillup.ai',
+        password: 'StudentPass123!',
+        turnstileToken: `  ${'c'.repeat(2048)}  `,
+      }),
+    });
+    assert.strictEqual(boundaryLogin.status, 200);
+    assert.strictEqual(siteverifyCalls, 1, 'Trimmed 2048-char token should reach Siteverify');
+    console.log('✓ Turnstile Test 11 Passed: Oversized tokens (>2048) rejected (400 TURNSTILE_TOKEN_INVALID) without calling fetch');
+
+    // 12. Exhaustive local token input validation (empty, whitespace-only, non-string 123 / {}, exact 2048)
+    let localInvalidCalls = 0;
+    mockSiteverify(() => {
+      localInvalidCalls += 1;
+      return new Response(
+        JSON.stringify({
+          success: true,
+          hostname: 'skillup-backend-zs7v.onrender.com',
+          action: 'login',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const invalidInputs: unknown[] = ['', '   \t\n  ', 123, {}];
+    for (const invalidToken of invalidInputs) {
+      const resp = await origFetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'student@skillup.ai',
+          password: 'StudentPass123!',
+          turnstileToken: invalidToken,
+        }),
+      });
+      assert.strictEqual(resp.status, 400);
+      assert.strictEqual(((await resp.json()) as any).error?.code, 'TURNSTILE_TOKEN_MISSING');
+    }
+    assert.strictEqual(localInvalidCalls, 0, 'Invalid local inputs must never invoke Siteverify fetch');
+
+    const exact2048 = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'student@skillup.ai',
+        password: 'StudentPass123!',
+        turnstileToken: 't'.repeat(2048),
+      }),
+    });
+    assert.strictEqual(exact2048.status, 200);
+    assert.strictEqual(localInvalidCalls, 1, 'Exact 2048-char token should reach Siteverify once');
+    console.log('✓ Turnstile Test 12 Passed: Empty, whitespace, non-string (123/{}), and 2048-char boundary validated');
+
+    // 13. Expired/duplicate token, Siteverify timeout (AbortError), and malformed 200 non-JSON response
+    mockSiteverify(
+      () =>
+        new Response(JSON.stringify({ success: false, 'error-codes': ['timeout-or-duplicate'] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+    );
+    const expiredRes = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'student@skillup.ai',
+        password: 'StudentPass123!',
+        turnstileToken: 'expired-duplicate-token',
+      }),
+    });
+    assert.strictEqual(expiredRes.status, 403);
+    const expiredBody = await expiredRes.text();
+    const expiredJson = JSON.parse(expiredBody);
+    assert.strictEqual(expiredJson.error?.code, 'TURNSTILE_VERIFICATION_FAILED');
+    assert.strictEqual(expiredJson.data, undefined);
+    assert.strictEqual(expiredBody.includes('timeout-or-duplicate'), false);
+    assert.strictEqual((expiredRes.headers.get('set-cookie') || '').includes('skillup_session'), false);
+
+    // Timeout / AbortError simulation + verify AbortSignal is attached
+    let receivedAbortSignal = false;
+    globalThis.fetch = (async (input: any, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input?.url || '';
+      if (url.includes('challenges.cloudflare.com/turnstile/v0/siteverify')) {
+        receivedAbortSignal = init?.signal instanceof AbortSignal;
+        const abortErr = new Error('The operation was aborted due to timeout');
+        abortErr.name = 'AbortError';
+        throw abortErr;
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
+    const timeoutRes = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'student@skillup.ai',
+        password: 'StudentPass123!',
+        turnstileToken: 'timeout-token',
+      }),
+    });
+    assert.strictEqual(receivedAbortSignal, true, 'Siteverify fetch must pass an AbortSignal');
+    assert.strictEqual(timeoutRes.status, 503);
+    const timeoutText = await timeoutRes.text();
+    assert.strictEqual(JSON.parse(timeoutText).error?.code, 'TURNSTILE_UNAVAILABLE');
+    assert.strictEqual(timeoutText.includes('test_turnstile_secret_never_exposed'), false);
+
+    // Malformed non-JSON despite HTTP 200
+    mockSiteverify(
+      () =>
+        new Response('<html>Upstream Proxy Error</html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        })
+    );
+    const malformedRes = await origFetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'malformed@example.com',
+        password: 'Password123!',
+        fullName: 'Malformed Test',
+        turnstileToken: 'malformed-json-token',
+      }),
+    });
+    assert.strictEqual(malformedRes.status, 503);
+    const malformedText = await malformedRes.text();
+    assert.strictEqual(JSON.parse(malformedText).error?.code, 'TURNSTILE_UNAVAILABLE');
+    assert.strictEqual(malformedText.includes('Upstream Proxy Error'), false);
+    console.log('✓ Turnstile Test 13 Passed: Expired token (403), AbortError timeout (503), & non-JSON 200 (503) handled safely');
+
+    // 14. Comma-separated TURNSTILE_EXPECTED_HOSTNAME allowlist & empty/whitespace fail-closed in prod
+    process.env.TURNSTILE_EXPECTED_HOSTNAME = 'skillup-backend-zs7v.onrender.com, skillup-frontend.pages.dev';
+    let requestedHost = 'skillup-frontend.pages.dev';
+    mockSiteverify(
+      () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            hostname: requestedHost,
+            action: 'login',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+
+    const pagesAllowed = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'student@skillup.ai',
+        password: 'StudentPass123!',
+        turnstileToken: 'pages-host-token',
+      }),
+    });
+    assert.strictEqual(pagesAllowed.status, 200);
+
+    requestedHost = 'SkillUp-Backend-ZS7V.onrender.com';
+    const renderAllowed = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'student@skillup.ai',
+        password: 'StudentPass123!',
+        turnstileToken: 'render-host-token',
+      }),
+    });
+    assert.strictEqual(renderAllowed.status, 200);
+
+    requestedHost = 'unlisted-host.example.com';
+    const unlistedRejected = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'student@skillup.ai',
+        password: 'StudentPass123!',
+        turnstileToken: 'unlisted-host-token',
+      }),
+    });
+    assert.strictEqual(unlistedRejected.status, 403);
+    assert.strictEqual(((await unlistedRejected.json()) as any).error?.code, 'TURNSTILE_HOSTNAME_MISMATCH');
+
+    process.env.NODE_ENV = 'production';
+    process.env.TURNSTILE_EXPECTED_HOSTNAME = ' ,  ';
+    const prodWhitespaceHost = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'student@skillup.ai',
+        password: 'StudentPass123!',
+        turnstileToken: 'any-token',
+      }),
+    });
+    assert.strictEqual(prodWhitespaceHost.status, 503);
+    assert.strictEqual(((await prodWhitespaceHost.json()) as any).error?.code, 'TURNSTILE_UNCONFIGURED');
+    console.log('✓ Turnstile Test 14 Passed: Comma-separated hostname allowlist & empty hostname fail-closed verified');
+
+    // 15. Production security: DISABLE_TURNSTILE=true cannot disable Turnstile in production; dev fails closed without secret
+    process.env.NODE_ENV = 'production';
+    process.env.DISABLE_TURNSTILE = 'true';
+    delete process.env.TURNSTILE_SECRET;
+    process.env.TURNSTILE_EXPECTED_HOSTNAME = 'skillup-backend-zs7v.onrender.com';
+
+    const prodDisableNoSecret = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'student@skillup.ai', password: 'StudentPass123!' }),
+    });
+    assert.strictEqual(prodDisableNoSecret.status, 503);
+    assert.strictEqual(((await prodDisableNoSecret.json()) as any).error?.code, 'TURNSTILE_UNCONFIGURED');
+
+    process.env.TURNSTILE_SECRET = 'test_turnstile_secret_never_exposed';
+    const prodDisableWithSecret = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'student@skillup.ai', password: 'StudentPass123!' }),
+    });
+    assert.strictEqual(prodDisableWithSecret.status, 400);
+    assert.strictEqual(((await prodDisableWithSecret.json()) as any).error?.code, 'TURNSTILE_TOKEN_MISSING');
+
+    process.env.NODE_ENV = 'development';
+    delete process.env.DISABLE_TURNSTILE;
+    delete process.env.TURNSTILE_SECRET;
+    const devNoSecret = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'student@skillup.ai', password: 'StudentPass123!' }),
+    });
+    assert.strictEqual(devNoSecret.status, 503);
+    assert.strictEqual(((await devNoSecret.json()) as any).error?.code, 'TURNSTILE_UNCONFIGURED');
+
+    process.env.NODE_ENV = 'test';
+    const testBypass = await origFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'student@skillup.ai', password: 'StudentPass123!' }),
+    });
+    assert.strictEqual(testBypass.status, 200);
+    console.log('✓ Turnstile Test 15 Passed: DISABLE_TURNSTILE=true ignored in production & non-production modes verified');
+
+    // 16. Frontend Turnstile script-loader recovery, deduplication, failure cleanup, and retry tests
+    let fakeTurnstile: TurnstileApi | undefined;
+    let fakeDomScripts: Array<
+      TurnstileScriptElementLike & {
+        emit: (type: 'load' | 'error') => void;
+      }
+    > = [];
+    let appendedCount = 0;
+
+    const createFakeScript = () => {
+      const listeners: Record<'load' | 'error', Array<() => void>> = { load: [], error: [] };
+      const el: TurnstileScriptElementLike & { emit: (type: 'load' | 'error') => void } = {
+        id: '',
+        src: '',
+        async: false,
+        defer: false,
+        dataset: {},
+        addEventListener: (type, fn) => {
+          listeners[type].push(fn);
+        },
+        removeEventListener: (type, fn) => {
+          listeners[type] = listeners[type].filter(cb => cb !== fn);
+        },
+        remove: () => {
+          fakeDomScripts = fakeDomScripts.filter(s => s !== el);
+        },
+        emit: type => {
+          for (const cb of [...listeners[type]]) cb();
+        },
+      };
+      return el;
+    };
+
+    const loader = createTurnstileScriptLoader({
+      getTurnstile: () => fakeTurnstile,
+      getScriptById: id => fakeDomScripts.find(s => s.id === id) || null,
+      createScript: createFakeScript,
+      appendScript: script => {
+        appendedCount += 1;
+        fakeDomScripts.push(script as any);
+      },
+    });
+
+    // 16a. Script failure removes failed script element cleanly
+    const failedLoadPromise = loader.load();
+    assert.strictEqual(appendedCount, 1);
+    assert.strictEqual(fakeDomScripts.length, 1);
+    assert.strictEqual(fakeDomScripts[0].src, TURNSTILE_SCRIPT_SRC);
+    fakeDomScripts[0].emit('error');
+    await assert.rejects(failedLoadPromise, /Unable to load Cloudflare security verification/);
+    assert.strictEqual(fakeDomScripts.length, 0, 'Failed script element must be removed from DOM');
+
+    // 16b. Stale previously failed script in DOM is cleared and retried; concurrent delayed loads share 1 script
+    const staleFailedScript = createFakeScript();
+    staleFailedScript.id = TURNSTILE_SCRIPT_ID;
+    staleFailedScript.dataset.turnstileState = 'error';
+    fakeDomScripts.push(staleFailedScript);
+
+    const loginLoad = loader.load();
+    const registerLoad = loader.load();
+    assert.strictEqual(appendedCount, 2, 'Concurrent loads during navigation must append only one new script');
+    assert.strictEqual(fakeDomScripts.length, 1, 'Stale failed script must be replaced by a single active script');
+
+    const mockApi: TurnstileApi = {
+      render: () => 'widget_1',
+      reset: () => {},
+      remove: () => {},
+    };
+    fakeTurnstile = mockApi;
+    fakeDomScripts[0].emit('load');
+    const [resolvedLoginApi, resolvedRegisterApi] = await Promise.all([loginLoad, registerLoad]);
+    assert.strictEqual(resolvedLoginApi, mockApi);
+    assert.strictEqual(resolvedRegisterApi, mockApi);
+
+    // 16c. Already-loaded Turnstile resolves immediately without inserting another script
+    const alreadyLoadedApi = await loader.load();
+    assert.strictEqual(alreadyLoadedApi, mockApi);
+    assert.strictEqual(appendedCount, 2, 'Already-loaded Turnstile must not insert another script');
+
+    // 16d. Script load event without window.turnstile fails safely and cleans up
+    fakeTurnstile = undefined;
+    fakeDomScripts = [];
+    loader.resetForTesting();
+    const missingGlobalLoad = loader.load();
+    assert.strictEqual(appendedCount, 3);
+    fakeDomScripts[0].emit('load');
+    await assert.rejects(missingGlobalLoad, /failed to initialize/);
+    assert.strictEqual(fakeDomScripts.length, 0, 'Uninitialized script must be removed for future retry');
+    console.log('✓ Turnstile Test 16 Passed: Script loader deduplication, error cleanup, retry, & navigation recovery verified');
   } finally {
     globalThis.fetch = origFetch;
     restoreEnv('TURNSTILE_SECRET', prevSecret);
     restoreEnv('TURNSTILE_EXPECTED_HOSTNAME', prevHostname);
     restoreEnv('NODE_ENV', prevNodeEnv);
-    restoreEnv('ENABLE_DEMO_LOGIN', prevDemoFlag);
+    restoreEnv('DISABLE_TURNSTILE', prevDisableTurnstile);
     server.close();
   }
 }

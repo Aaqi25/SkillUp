@@ -158,43 +158,6 @@ authRouter.post('/login', requireTurnstile('login'), async (req: Request, res: R
 });
 
 /**
- * POST /api/auth/demo-login
- * Preserves instant one-click demo access strictly for the seeded demo student account
- * without weakening Turnstile enforcement on /api/auth/login or /api/auth/register.
- */
-authRouter.post('/demo-login', async (_req: Request, res: Response, next: NextFunction) => {
-  try {
-    if (process.env.ENABLE_DEMO_LOGIN === 'false') {
-      return sendError(res, 'Demo login is disabled in this environment', 403, 'DEMO_LOGIN_DISABLED', null, 'auth');
-    }
-
-    const demoEmail = 'student@skillup.ai';
-    const user =
-      (await db.refreshUserByEmailFromPostgres(demoEmail)) ||
-      db.getUserByEmail(demoEmail);
-
-    if (!user) {
-      return sendError(res, 'Demo student account is not available', 404, 'DEMO_ACCOUNT_NOT_FOUND', null, 'auth');
-    }
-
-    const token = createSessionToken(user);
-    const safeUser = toSafeUser(user);
-    setSessionCookie(res, token);
-
-    return sendSuccess(
-      res,
-      {
-        token,
-        user: safeUser,
-      },
-      'auth'
-    );
-  } catch (err) {
-    next(err);
-  }
-});
-
-/**
  * POST /api/auth/logout
  * Terminates active session by revoking the token server-side and clearing session cookie.
  */

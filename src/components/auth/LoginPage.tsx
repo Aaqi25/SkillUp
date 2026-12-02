@@ -1,16 +1,15 @@
 import React, { useState } from 'react';
 import { api } from '../../services/api.js';
 import { UserProfile } from '../../types/index.js';
-import { Lock, Mail, AlertCircle, ArrowRight, LogIn, Sparkles } from 'lucide-react';
+import { Lock, Mail, AlertCircle, ArrowRight, LogIn } from 'lucide-react';
 import { TurnstileWidget } from './TurnstileWidget.js';
 
 interface LoginProps {
   onSuccess: (user: UserProfile) => void;
   onSwitchToRegister: () => void;
-  onQuickDemo: () => void;
 }
 
-export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister, onQuickDemo }) => {
+export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -49,11 +48,6 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
     }
   };
 
-  const handleFillDemo = () => {
-    setEmail('student@skillup.ai');
-    setPassword('StudentPass123!');
-  };
-
   return (
     <div className="min-h-[calc(100vh-65px)] flex items-center justify-center px-4 py-12 bg-slate-50">
       <div className="w-full max-w-md bg-white rounded-lg border border-slate-200 shadow-xs p-6 sm:p-8 space-y-6">
@@ -65,21 +59,6 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
           <p className="text-xs text-slate-500">
             Sign in to access your student profile and career trajectory.
           </p>
-        </div>
-
-        {/* Demo Account Helper Strip */}
-        <div className="p-3 bg-slate-50 border border-slate-200 rounded-md flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2 text-slate-800">
-            <Sparkles size={14} className="text-slate-500 shrink-0" />
-            <span>Try demo student credentials</span>
-          </div>
-          <button
-            type="button"
-            onClick={handleFillDemo}
-            className="text-[11px] font-semibold text-blue-700 bg-white hover:bg-slate-100 px-2.5 py-1 rounded-md border border-slate-300 transition-colors"
-          >
-            Auto-fill
-          </button>
         </div>
 
         {error && (
@@ -107,7 +86,7 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
                 required
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                placeholder="student@skillup.ai"
+                placeholder="you@university.edu"
                 className="w-full pl-9 pr-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
               />
             </div>
@@ -169,14 +148,6 @@ export const LoginPage: React.FC<LoginProps> = ({ onSuccess, onSwitchToRegister,
               Register here
             </button>
           </p>
-
-          <button
-            type="button"
-            onClick={onQuickDemo}
-            className="text-xs text-slate-500 hover:text-slate-800 underline underline-offset-2"
-          >
-            Instant Demo Sign-in as Alex Morgan
-          </button>
         </div>
       </div>
     </div>

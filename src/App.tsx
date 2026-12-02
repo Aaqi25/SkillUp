@@ -91,20 +91,6 @@ export default function App() {
     }
   };
 
-  const handleQuickDemoLogin = async () => {
-    try {
-      setIsLoadingSession(true);
-      const res = await api.demoLogin();
-      setCurrentUser(res.user);
-      setCurrentScreen('dashboard');
-    } catch (err) {
-      console.error('Demo login failed:', err);
-      setCurrentScreen('login');
-    } finally {
-      setIsLoadingSession(false);
-    }
-  };
-
   const handleOnboardingComplete = (updated: UserProfile) => {
     setCurrentUser(updated);
     setCurrentScreen('dashboard');
@@ -330,7 +316,6 @@ export default function App() {
           <LandingPage
             onGetStarted={() => setCurrentScreen('register')}
             onLogin={() => setCurrentScreen('login')}
-            onTryDemo={handleQuickDemoLogin}
           />
         )}
 
@@ -345,7 +330,6 @@ export default function App() {
           <LoginPage
             onSuccess={handleLoginSuccess}
             onSwitchToRegister={() => setCurrentScreen('register')}
-            onQuickDemo={handleQuickDemoLogin}
           />
         )}
 

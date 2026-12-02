@@ -12,10 +12,9 @@ import {
 interface LandingProps {
   onGetStarted: () => void;
   onLogin: () => void;
-  onTryDemo: () => void;
 }
 
-export const LandingPage: React.FC<LandingProps> = ({ onGetStarted, onLogin, onTryDemo }) => {
+export const LandingPage: React.FC<LandingProps> = ({ onGetStarted, onLogin }) => {
   return (
     <div className="flex flex-col min-h-[calc(100vh-65px)]">
       {/* Hero Section */}
@@ -51,14 +50,6 @@ export const LandingPage: React.FC<LandingProps> = ({ onGetStarted, onLogin, onT
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-md bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-sm font-semibold shadow-xs transition-colors"
               >
                 Sign In to Account
-              </button>
-
-              <button
-                id="btn-landing-try-demo"
-                onClick={onTryDemo}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 rounded-md text-blue-700 hover:text-blue-800 hover:bg-blue-50/60 text-xs font-semibold transition-colors"
-              >
-                Explore as Alex (Demo Student)
               </button>
             </div>
           </div>

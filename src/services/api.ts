@@ -174,16 +174,6 @@ export const api = {
     return data;
   },
 
-  demoLogin: async (): Promise<AuthResponse> => {
-    const data = await fetchJson<AuthResponse>('/api/auth/demo-login', {
-      method: 'POST',
-    });
-    if (data.token) {
-      authStorage.setToken(data.token);
-    }
-    return data;
-  },
-
   logout: async (): Promise<{ message: string }> => {
     try {
       const res = await fetchJson<{ message: string }>('/api/auth/logout', { method: 'POST' });
